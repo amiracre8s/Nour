@@ -33,7 +33,7 @@ function trimFirst(vs: Verse[], t: { startWord: number; firstLen: number } | nul
   const real = toks.map((x, i) => (SIGN.test(x) ? -1 : i)).filter((i) => i >= 0);
   if (real.length !== t.firstLen || t.startWord >= real.length) return vs; // text does not line up: show the whole ayah
   const cut = real[t.startWord];
-  const first: Verse = { ...v, text: toks.slice(cut).join(' '), tajweed: v.tajweed?.slice(cut), translation: undefined };
+  const first: Verse = { ...v, text: toks.slice(cut).join(' '), tajweed: v.tajweed?.slice(cut) };
   return [first, ...vs.slice(1)];
 }
 

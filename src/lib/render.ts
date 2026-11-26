@@ -194,7 +194,8 @@ export function drawVerse(ctx: CanvasRenderingContext2D, w: number, h: number, v
     const words = units.filter((u) => !u.num);
     const wi = Math.max(0, Math.min(cur, words.length - 1));
     const word = words[wi];
-    let size = Math.min(w, h) * 0.085 * style.fontScale;
+    const base = Math.min(w, h) * 0.085;
+    let size = base * style.fontScale;
     ctx.direction = 'rtl';
     ctx.font = `${size}px ${AF}`;
     const ww = ctx.measureText(word.text).width;
@@ -218,7 +219,7 @@ export function drawVerse(ctx: CanvasRenderingContext2D, w: number, h: number, v
     ctx.fillText(word.text, 0, 0);
     ctx.restore();
     if (trWords.length) {
-      const tSize = size * 0.3 * style.trScale;
+      const tSize = base * 0.3 * style.trScale; // English size never follows the Arabic size
       ctx.save();
       ctx.globalAlpha = alpha * 0.9;
       ctx.textAlign = 'center';
@@ -240,27 +241,32 @@ export function drawVerse(ctx: CanvasRenderingContext2D, w: number, h: number, v
     return;
   }
 
-  let size = Math.min(w, h) * 0.07 * style.fontScale;
-  let aLines: Unit[][] = [];
-  let tLines: string[] = [];
-  let aLH = 0;
-  let tLH = 0;
-  let tSize = 0;
-  let total = 0;
-  for (let k = 0; k < 40; k++) {
+  // Fit factor comes from the verse at the default sizes, so the two sliders
+  // stay independent: moving one never changes the other.
+  const base0 = Math.min(w, h) * 0.07;
+  const layout = (aSize: number, tS: number) => {
     ctx.direction = 'rtl';
-    ctx.font = `${size}px ${AF}`;
-    aLines = balanced((m) => wrap(ctx, units, m), wrap(ctx, units, maxW), maxW);
-    aLH = size * 1.9;
-    tSize = size * 0.36 * style.trScale;
+    ctx.font = `${aSize}px ${AF}`;
+    const al = balanced((m) => wrap(ctx, units, m), wrap(ctx, units, maxW), maxW);
     ctx.direction = 'ltr';
-    ctx.font = `${tSize}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
-    tLines = trWords.length ? balanced((m) => wrapPlain(ctx, trWords, m), wrapPlain(ctx, trWords, maxW), maxW) : [];
-    tLH = tSize * 1.45;
-    total = aLines.length * aLH + (tLines.length ? size * 0.5 + tLines.length * tLH : 0);
-    if (total <= maxH) break;
-    size *= 0.93;
+    ctx.font = `${tS}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+    const tl = trWords.length ? balanced((m) => wrapPlain(ctx, trWords, m), wrapPlain(ctx, trWords, maxW), maxW) : [];
+    const tot = al.length * aSize * 1.9 + (tl.length ? aSize * 0.5 + tl.length * tS * 1.45 : 0);
+    return { al, tl, tot };
+  };
+  let fit = 1;
+  for (let k = 0; k < 40; k++) {
+    if (layout(base0 * fit, base0 * fit * 0.36).tot <= maxH) break;
+    fit *= 0.93;
   }
+  const size = base0 * fit * style.fontScale;
+  const tSize = base0 * fit * 0.36 * style.trScale;
+  const L = layout(size, tSize);
+  const aLines: Unit[][] = L.al;
+  const tLines: string[] = L.tl;
+  const aLH = size * 1.9;
+  const tLH = tSize * 1.45;
+  const total = L.tot;
 
   ctx.save();
   if (style.anim === 'ayah-blur') {
