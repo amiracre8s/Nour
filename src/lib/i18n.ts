@@ -69,6 +69,7 @@ const RULES: Rule[] = [
   [/^Export cancelled\.$/, () => 'أُلغي التصدير.'],
   [/^Export failed: (.*)$/s, (m, tr) => `تعذّر التصدير: ${tr(m[1])}`],
   [/^Could not decode that audio file: (.*)$/s, (m, tr) => `تعذّر قراءة هذا الملف الصوتي: ${tr(m[1])}`],
+  [/^Your text will appear after you press Detect surah & ayah \(or Sync\) on the Recitation tab\.$/, () => 'سيظهر النص بعد أن تضغط «تعرّف على السورة والآية» (أو مزامنة) في تبويب التلاوة.'],
   [/^Could not recognise which surah this is\. Pick it yourself below, then press Sync\.$/, () => 'لم أتعرّف على السورة. اخترها بنفسك أدناه ثم اضغط مزامنة.'],
   [/^Recognition failed \((.*)\); used pauses in the audio instead\.$/s, (m, tr) => `فشل التعرّف (${tr(m[1])})؛ استُخدمت فواصل الصوت بدلاً منه.`],
   [/^Recognition failed: (.*)$/s, (m, tr) => `فشل التعرّف: ${tr(m[1])}`],

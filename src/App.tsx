@@ -207,6 +207,7 @@ export default function App() {
 
   const quickSync = () => {
     if (!audio || !versesReady) return;
+    setStatus('');
     const r = silenceSplit(audio, verses.map((v) => v.text.length));
     setSync({ starts: r.starts, end: r.end, key });
     setSyncNote(['Method: pauses in the audio.', r.note].filter(Boolean).join(' '));
@@ -275,7 +276,7 @@ export default function App() {
       if (!c) return;
       const ctx = c.getContext('2d')!;
       drawBackground(ctx, c.width, c.height, bg, style.dim);
-      const a = (activeSync ? activeAt(scene, t) : null) ?? (versesReady && !playing && (!activeSync || t < activeSync.starts[0]) ? { i: 0, alpha: 1 } : null);
+      const a = (activeSync ? activeAt(scene, t) : null) ?? (versesReady && !playing && mode === 'reciter' && (!activeSync || t < activeSync.starts[0]) ? { i: 0, alpha: 1 } : null);
       if (a && verses[a.i]) drawVerse(ctx, c.width, c.height, verses[a.i], style, a.alpha, 't' in a ? { p: a.p, t: a.t, times: scene.words?.[a.i] } : undefined);
       const gd = guides.current;
       if (gd.x || gd.y) {
@@ -290,7 +291,7 @@ export default function App() {
         ctx.restore();
       }
     },
-    [bg, style, scene, activeSync, verses, versesReady, playing],
+    [bg, style, scene, activeSync, verses, versesReady, playing, mode],
   );
 
   useEffect(() => {
@@ -319,6 +320,7 @@ export default function App() {
       el.currentTime = t0;
       setTime(t0);
     }
+    if (mode === 'upload' && !activeSync) setStatus('Your text will appear after you press Detect surah & ayah (or Sync) on the Recitation tab.');
     if (bg instanceof HTMLVideoElement) void bg.play();
     void audioEl.current?.play();
     setPlaying(true);
