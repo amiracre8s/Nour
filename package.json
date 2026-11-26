@@ -8,8 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "app": "npm run build && electron .",
-    "pack": "npm run build && electron-packager . \"Nour\" --icon=build/nour --platform=darwin --arch=arm64 --out=release --overwrite --ignore=\"^/(src|release|public|build|icon_src|node_modules|\\.claude)($|/)\"",
-    "pack:win": "npm run build && electron-packager . \"Nour\" --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/(src|release|public|build|icon_src|node_modules|\\.claude)($|/)\""
+    "pack": "npm run build && electron-packager . \"Nour\" --icon=build/nour --platform=darwin --arch=arm64 --out=release --overwrite --ignore=\"^/(src|release|dist_release|public|build|icon_src|node_modules|\\.claude)($|/)\"",
+    "pack:win": "npm run build && electron-packager . \"Nour\" --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/(src|release|dist_release|public|build|icon_src|node_modules|\\.claude)($|/)\""
   },
   "dependencies": {
     "@fontsource/amiri-quran": "^5.3.0",
