@@ -1,7 +1,7 @@
 import { normalize, sim } from './arabic';
 import type { Word } from './align';
 
-export type Candidate = { surah: number; from: number; to: number; score: number };
+export type Candidate = { surah: number; from: number; to: number; score: number; startWord: number; firstLen: number };
 
 type VerseRef = { s: number; a: number };
 export type QuranIndex = {
@@ -116,10 +116,16 @@ export function detect(idx: QuranIndex, hyp: Word[]): Candidate[] {
     if (last.s !== first.s) last = { s: first.s, a: first.a }; // a range stays inside one surah
     let from = first.a;
     if (hadBasmala && first.s === 1 && from === 2) from = 1; // basmala was Fatiha's first ayah
+    // where inside the first ayah the recitation begins (0 = at its first word)
+    const pos = lo + r.qStart;
+    let vs = pos;
+    while (vs > 0 && idx.verseOf[vs - 1] === idx.verseOf[pos]) vs--;
+    let ve = pos;
+    while (ve + 1 < idx.words.length && idx.verseOf[ve + 1] === idx.verseOf[pos]) ve++;
     const key = `${first.s}:${from}-${last.a}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ surah: first.s, from, to: Math.max(from, last.a), score: Math.min(1, r.score / T.length) });
+    out.push({ surah: first.s, from, to: Math.max(from, last.a), score: Math.min(1, r.score / T.length), startWord: pos - vs, firstLen: ve - vs + 1 });
   }
   return out.sort((a, b) => b.score - a.score).slice(0, 3);
 }

@@ -24,6 +24,7 @@ export const AR: Record<string, string> = {
   'Arabic size': 'حجم النص العربي',
   'English size': 'حجم النص الإنجليزي',
   'Position': 'الموضع',
+  'Start the first ayah where the recitation begins (its English is hidden)': 'ابدأ الآية الأولى من حيث تبدأ التلاوة (تُخفى ترجمتها)',
   'Drag the text on the preview to place it. Guide lines show when it is centred.': 'اسحب النص على المعاينة لوضعه. تظهر خطوط إرشاد عند التوسيط.',
   'Centre text': 'توسيط النص',
   'Text animation': 'حركة النص',

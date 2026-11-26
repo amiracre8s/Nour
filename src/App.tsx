@@ -24,6 +24,19 @@ type Mode = 'reciter' | 'upload';
 type Sync = { starts: number[]; end: number; key: string; words?: ([number, number][] | null)[] };
 type Busy = { text: string; frac?: number } | null;
 
+const SIGN = /^[\u06d6-\u06ed\u0615-\u061a]+$/;
+/** The recitation starts inside the first ayah: keep that ayah's text from the recited word onward. */
+function trimFirst(vs: Verse[], t: { startWord: number; firstLen: number } | null): Verse[] {
+  if (!t || !vs.length) return vs;
+  const v = vs[0];
+  const toks = v.text.split(/\s+/).filter(Boolean);
+  const real = toks.map((x, i) => (SIGN.test(x) ? -1 : i)).filter((i) => i >= 0);
+  if (real.length !== t.firstLen || t.startWord >= real.length) return vs; // text does not line up: show the whole ayah
+  const cut = real[t.startWord];
+  const first: Verse = { ...v, text: toks.slice(cut).join(' '), tajweed: v.tajweed?.slice(cut), translation: undefined };
+  return [first, ...vs.slice(1)];
+}
+
 export default function App() {
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [reciters, setReciters] = useState<Reciter[]>([]);
@@ -32,6 +45,8 @@ export default function App() {
   const [surah, setSurah] = useState(112);
   const [from, setFrom] = useState(1);
   const [count, setCount] = useState(4);
+  const [trim, setTrim] = useState<{ startWord: number; firstLen: number } | null>(null); // recitation begins inside the first ayah
+  const [trimOn, setTrimOn] = useState(true);
   const [verses, setVerses] = useState<Verse[]>([]);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
@@ -92,10 +107,10 @@ export default function App() {
     if (c !== count) return setCount(c);
     let live = true;
     fetchVerses(surah, f, c)
-      .then((v) => live && (setVerses(v), setStatus('')))
+      .then((v) => live && (setVerses(trimFirst(v, trim && trimOn ? trim : null)), setStatus('')))
       .catch((e) => live && setStatus(String(e)));
     return () => void (live = false);
-  }, [surah, from, count, chapter]);
+  }, [surah, from, count, chapter, trim, trimOn]);
 
   const useAudio = (buf: AudioBuffer, url: string) => {
     setAudio(buf);
@@ -215,6 +230,8 @@ export default function App() {
   const confirm = (c: Candidate) => {
     setSurah(c.surah);
     setFrom(c.from);
+    setTrim(c.startWord >= 2 ? { startWord: c.startWord, firstLen: c.firstLen } : null);
+    setTrimOn(true);
     setCount(c.to - c.from + 1);
     setCandidates(null);
     setPendingSync(true);
@@ -385,6 +402,7 @@ export default function App() {
           onChange={(e) => {
             setSurah(+e.target.value);
             setFrom(1);
+            setTrim(null);
           }}
         >
           {chapters.map((c) => (
@@ -397,7 +415,7 @@ export default function App() {
       <div className="row">
         <label>
           {t('From ayah')}
-          <select value={from} onChange={(e) => setFrom(+e.target.value)}>
+          <select value={from} onChange={(e) => (setFrom(+e.target.value), setTrim(null))}>
             {Array.from({ length: chapter?.verses_count ?? 1 }, (_, i) => (
               <option key={i} value={i + 1}>{nn(i + 1)}</option>
             ))}
@@ -493,6 +511,16 @@ export default function App() {
                 </button>
               </div>
             </>
+          )}
+          {mode === 'upload' && trim && (
+            <label className="chk">
+              <input
+                type="checkbox"
+                checked={trimOn}
+                onChange={(e) => (setTrimOn(e.target.checked), setPendingSync(true))}
+              />
+              {t('Start the first ayah where the recitation begins (its English is hidden)')}
+            </label>
           )}
           {syncNote && <p className="hint">{syncNote}</p>}
         </section>
