@@ -38,6 +38,7 @@ export default function App() {
 
   const [file, setFile] = useState<File | null>(null);
   const [audio, setAudio] = useState<AudioBuffer | null>(null);
+  const [autoDetect, setAutoDetect] = useState(false);
   const [audioUrl, setAudioUrl] = useState('');
   const [wave, setWave] = useState<Float32Array | null>(null);
   const [sync, setSync] = useState<Sync | null>(null);
@@ -152,6 +153,7 @@ export default function App() {
     try {
       useAudio(await decodeAudio(f), URL.createObjectURL(f));
       setStatus('');
+      setAutoDetect(true);
     } catch (e) {
       setStatus(`Could not decode that audio file: ${e}`);
     }
@@ -181,7 +183,7 @@ export default function App() {
     return words;
   };
 
-  const runDetect = async () => {
+  const runDetect = async (auto = false) => {
     if (!audio) return;
     setStatus('');
     setCandidates(null);
@@ -189,6 +191,11 @@ export default function App() {
       setBusy({ text: 'Preparing…' });
       const [idx, words] = await Promise.all([loadIndex(), ensureTranscript()]);
       const found = detect(idx, words);
+      if (auto && found.length) {
+        confirm(found[0]);
+        setBusy(null);
+        return;
+      }
       setCandidates(found);
       if (!found.length) setStatus('Could not recognise which surah this is. Pick it yourself below, then press Sync.');
     } catch (e) {
@@ -196,6 +203,14 @@ export default function App() {
     }
     setBusy(null);
   };
+
+  useEffect(() => {
+    if (autoDetect && audio) {
+      setAutoDetect(false);
+      void runDetect(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDetect, audio]);
 
   const confirm = (c: Candidate) => {
     setSurah(c.surah);
@@ -320,7 +335,7 @@ export default function App() {
       el.currentTime = t0;
       setTime(t0);
     }
-    if (mode === 'upload' && !activeSync) setStatus('Your text will appear after you press Detect surah & ayah (or Sync) on the Recitation tab.');
+    if (mode === 'upload' && !activeSync) setStatus('Your text will appear once the surah is recognised. If it does not, press Detect surah & ayah on the Recitation tab.');
     if (bg instanceof HTMLVideoElement) void bg.play();
     void audioEl.current?.play();
     setPlaying(true);
@@ -451,7 +466,7 @@ export default function App() {
           ) : (
             <>
               <input type="file" accept="audio/*" onChange={(e) => e.target.files?.[0] && onAudio(e.target.files[0])} />
-              <button className="primary" disabled={!audio || !!busy} onClick={runDetect}>
+              <button className="primary" disabled={!audio || !!busy} onClick={() => runDetect()}>
                 {t('Detect surah & ayah')}
               </button>
               <p className="hint">{t('First time downloads a Quran recognition model (about 150 MB), then it works from the browser cache.')}</p>
