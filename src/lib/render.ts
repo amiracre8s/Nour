@@ -17,6 +17,7 @@ export type Style = {
   showTranslation: boolean;
   showNumber: boolean;
   dim: number; // 0..1 black overlay over the background
+  hPos: number; // 0..1, horizontal centre of the text block
   vPos: number; // 0..1, vertical centre of the text block
   tajweed: boolean; // colour letters by tajweed rule
   wordHighlight: boolean; // highlight the word being recited
@@ -212,7 +213,7 @@ export function drawVerse(ctx: CanvasRenderingContext2D, w: number, h: number, v
     ctx.shadowBlur = size * 0.2;
     ctx.fillStyle = style.textColor;
     const cy = h * style.vPos + (1 - ease) * size * 0.18;
-    ctx.translate(w / 2, cy);
+    ctx.translate(w * style.hPos, cy);
     ctx.scale(0.94 + 0.06 * ease, 0.94 + 0.06 * ease);
     ctx.fillText(word.text, 0, 0);
     ctx.restore();
@@ -231,7 +232,7 @@ export function drawVerse(ctx: CanvasRenderingContext2D, w: number, h: number, v
       const lh = tSize * 1.45;
       let ty = h * style.vPos + size * 1.2;
       for (const l of lines) {
-        ctx.fillText(l, w / 2, ty);
+        ctx.fillText(l, w * style.hPos, ty);
         ty += lh;
       }
       ctx.restore();
@@ -281,7 +282,7 @@ export function drawVerse(ctx: CanvasRenderingContext2D, w: number, h: number, v
   for (const line of aLines) {
     const widths = line.map((u) => ctx.measureText(u.text).width);
     const lineW = widths.reduce((a, b) => a + b, 0) + sp * (line.length - 1);
-    let xr = w / 2 + lineW / 2; // first word sits at the right edge
+    let xr = w * style.hPos + lineW / 2; // first word sits at the right edge
     line.forEach((u, j) => {
       const x = xr - widths[j];
       const isCur = idx === cur;
@@ -314,7 +315,7 @@ export function drawVerse(ctx: CanvasRenderingContext2D, w: number, h: number, v
     ctx.direction = 'ltr';
     ctx.font = `${tSize}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
     for (const l of tLines) {
-      ctx.fillText(l, w / 2, y + tLH / 2);
+      ctx.fillText(l, w * style.hPos, y + tLH / 2);
       y += tLH;
     }
   }

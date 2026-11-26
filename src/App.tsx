@@ -58,7 +58,7 @@ export default function App() {
     setLang(l);
     try { localStorage.setItem('ayahsync-lang', l); } catch { /* ignore */ }
   };
-  const [style, setStyle] = useState<Style>({ textColor: '#ffffff', fontScale: 1, trScale: 1, showTranslation: true, showNumber: true, dim: 0, vPos: 0.5, tajweed: false, wordHighlight: true, anim: 'ayah-blur', font: 'noto-sans' });
+  const [style, setStyle] = useState<Style>({ textColor: '#ffffff', fontScale: 1, trScale: 1, showTranslation: true, showNumber: true, dim: 0, hPos: 0.5, vPos: 0.5, tajweed: false, wordHighlight: true, anim: 'ayah-blur', font: 'noto-sans' });
 
   const [orientation, setOrientation] = useState<Orientation>('vertical');
   const [quality, setQuality] = useState<Quality>('hd');
@@ -247,16 +247,50 @@ export default function App() {
 
   const [pw, ph] = orientation === 'vertical' ? [540, 960] : [960, 540];
 
+  const guides = useRef({ x: false, y: false });
+  const dragPos = useRef<{ px: number; py: number; h: number; v: number } | null>(null);
+  const onCanvasDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragPos.current = { px: e.clientX, py: e.clientY, h: style.hPos, v: style.vPos };
+  };
+  const onCanvasMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = dragPos.current;
+    if (!d) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const snap = (v: number) => (Math.abs(v - 0.5) < 0.025 ? 0.5 : Math.min(0.95, Math.max(0.05, v)));
+    const h = snap(d.h + (e.clientX - d.px) / r.width);
+    const v = snap(d.v + (e.clientY - d.py) / r.height);
+    guides.current = { x: h === 0.5, y: v === 0.5 };
+    setStyle((st) => ({ ...st, hPos: h, vPos: v }));
+  };
+  const onCanvasUp = () => {
+    dragPos.current = null;
+    guides.current = { x: false, y: false };
+    setStyle((st) => ({ ...st }));
+  };
+
   const draw = useCallback(
     (t: number) => {
       const c = canvas.current;
       if (!c) return;
       const ctx = c.getContext('2d')!;
       drawBackground(ctx, c.width, c.height, bg, style.dim);
-      const a = activeSync ? activeAt(scene, t) : versesReady ? { i: 0, alpha: 1 } : null;
+      const a = (activeSync ? activeAt(scene, t) : null) ?? (versesReady && !playing && (!activeSync || t < activeSync.starts[0]) ? { i: 0, alpha: 1 } : null);
       if (a && verses[a.i]) drawVerse(ctx, c.width, c.height, verses[a.i], style, a.alpha, 't' in a ? { p: a.p, t: a.t, times: scene.words?.[a.i] } : undefined);
+      const gd = guides.current;
+      if (gd.x || gd.y) {
+        ctx.save();
+        ctx.strokeStyle = '#ff3b6b';
+        ctx.lineWidth = Math.max(2, c.width / 400);
+        ctx.setLineDash([c.width / 60, c.width / 90]);
+        ctx.beginPath();
+        if (gd.x) (ctx.moveTo(c.width / 2, 0), ctx.lineTo(c.width / 2, c.height));
+        if (gd.y) (ctx.moveTo(0, c.height / 2), ctx.lineTo(c.width, c.height / 2));
+        ctx.stroke();
+        ctx.restore();
+      }
     },
-    [bg, style, scene, activeSync, verses, versesReady],
+    [bg, style, scene, activeSync, verses, versesReady, playing],
   );
 
   useEffect(() => {
@@ -462,10 +496,10 @@ export default function App() {
               <input type="range" min={0.5} max={2.5} step={0.05} value={style.trScale} onChange={(e) => set('trScale', +e.target.value)} />
             </label>
           </div>
-          <label>
-            {t('Position')}
-            <input type="range" min={0.25} max={0.8} step={0.01} value={style.vPos} onChange={(e) => set('vPos', +e.target.value)} />
-          </label>
+          <div className="row">
+            <span className="hint">{t('Drag the text on the preview to place it. Guide lines show when it is centred.')}</span>
+            <button onClick={() => setStyle((st) => ({ ...st, hPos: 0.5, vPos: 0.5 }))}>{t('Centre text')}</button>
+          </div>
           <label>
             {t('Text animation')}
             <select value={style.anim} onChange={(e) => set('anim', e.target.value as Style['anim'])}>
@@ -582,7 +616,7 @@ export default function App() {
 
       <main>
         <div className="pv">
-          <canvas ref={canvas} width={pw} height={ph} className={orientation} />
+          <canvas ref={canvas} width={pw} height={ph} className={orientation} style={{ cursor: 'move', touchAction: 'none' }} onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerCancel={onCanvasUp} />
         </div>
         <audio ref={audioEl} src={audioUrl || undefined} onEnded={pause} />
       </main>

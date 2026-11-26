@@ -24,6 +24,8 @@ export const AR: Record<string, string> = {
   'Arabic size': 'حجم النص العربي',
   'English size': 'حجم النص الإنجليزي',
   'Position': 'الموضع',
+  'Drag the text on the preview to place it. Guide lines show when it is centred.': 'اسحب النص على المعاينة لوضعه. تظهر خطوط إرشاد عند التوسيط.',
+  'Centre text': 'توسيط النص',
   'Text animation': 'حركة النص',
   'Word by word · slow blur reveal': 'كلمة بكلمة · ظهور بطيء مع ضبابية',
   'Ayah by ayah · slow blur reveal': 'آية بآية · ظهور بطيء مع ضبابية',
