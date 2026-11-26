@@ -1,0 +1,128 @@
+import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
+import JSZip from 'jszip';
+import { activeAt, drawBackground, drawVerse, type Bg, type Scene } from './render';
+
+export type Orientation = 'vertical' | 'landscape';
+export type Quality = 'hd' | '2k';
+
+export function dims(o: Orientation, q: Quality): [number, number] {
+  const [long, short] = q === 'hd' ? [1920, 1080] : [2560, 1440];
+  return o === 'vertical' ? [short, long] : [long, short];
+}
+
+export type VideoJob = {
+  scene: Scene;
+  audio: AudioBuffer;
+  bg: Bg;
+  orientation: Orientation;
+  quality: Quality;
+  fps: number;
+  onProgress: (p: number) => void;
+  signal: AbortSignal;
+};
+
+export const exportRange = (scene: Scene, duration: number): [number, number] => [
+  Math.max(0, scene.starts[0] - 0.6),
+  Math.min(duration, scene.end + 0.8),
+];
+
+function seek(v: HTMLVideoElement, t: number): Promise<void> {
+  return new Promise((res) => {
+    if (Math.abs(v.currentTime - t) < 0.001) return res();
+    v.addEventListener('seeked', () => res(), { once: true });
+    v.currentTime = t;
+  });
+}
+
+export async function exportVideo(job: VideoJob): Promise<Blob> {
+  const { scene, audio, bg, fps, signal } = job;
+  const [w, h] = dims(job.orientation, job.quality);
+  const [t0, t1] = exportRange(scene, audio.duration);
+  const frames = Math.ceil((t1 - t0) * fps);
+  const channels = Math.min(2, audio.numberOfChannels);
+  const sr = audio.sampleRate;
+
+  const codec = job.quality === '2k' ? 'avc1.640033' : 'avc1.640028';
+  const vcfg = { codec, width: w, height: h, bitrate: job.quality === '2k' ? 16_000_000 : 8_000_000, framerate: fps };
+  if (!(await VideoEncoder.isConfigSupported(vcfg)).supported) {
+    throw new Error(`This browser cannot encode H.264 at ${w}×${h}. Try HD, or use Chrome.`);
+  }
+
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: { codec: 'avc', width: w, height: h },
+    audio: { codec: 'aac', numberOfChannels: channels, sampleRate: sr },
+    fastStart: 'in-memory',
+  });
+  let encErr: unknown = null;
+  const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => (encErr = e) });
+  venc.configure(vcfg);
+  const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => (encErr = e) });
+  aenc.configure({ codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: channels, bitrate: 192_000 });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const video = bg instanceof HTMLVideoElement ? bg : null;
+  const wasPaused = video?.paused;
+  video?.pause();
+
+  try {
+    for (let f = 0; f < frames; f++) {
+      if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
+      if (encErr) throw encErr;
+      const t = t0 + f / fps;
+      if (video) await seek(video, (t - t0) % video.duration);
+      drawBackground(ctx, w, h, bg, scene.style.dim);
+      const a = activeAt(scene, t);
+      if (a) drawVerse(ctx, w, h, scene.verses[a.i], scene.style, a.alpha, { p: a.p, t: a.t, times: scene.words?.[a.i] });
+      const frame = new VideoFrame(canvas, { timestamp: Math.round((f * 1e6) / fps), duration: Math.round(1e6 / fps) });
+      venc.encode(frame, { keyFrame: f % (fps * 2) === 0 });
+      frame.close();
+      while (venc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 4));
+      if (f % 5 === 0) job.onProgress((f / frames) * 0.95);
+    }
+
+    const s0 = Math.floor(t0 * sr);
+    const s1 = Math.min(audio.length, Math.ceil(t1 * sr));
+    const chunk = 4800;
+    for (let s = s0; s < s1; s += chunk) {
+      const n = Math.min(chunk, s1 - s);
+      const data = new Float32Array(n * channels);
+      for (let c = 0; c < channels; c++) data.set(audio.getChannelData(c).subarray(s, s + n), c * n);
+      const ad = new AudioData({ format: 'f32-planar', sampleRate: sr, numberOfFrames: n, numberOfChannels: channels, timestamp: Math.round(((s - s0) / sr) * 1e6), data });
+      aenc.encode(ad);
+      ad.close();
+      while (aenc.encodeQueueSize > 20) await new Promise((r) => setTimeout(r, 4));
+    }
+    await venc.flush();
+    await aenc.flush();
+    if (encErr) throw encErr;
+    muxer.finalize();
+    job.onProgress(1);
+    return new Blob([target.buffer], { type: 'video/mp4' });
+  } finally {
+    if (venc.state !== 'closed') venc.close();
+    if (aenc.state !== 'closed') aenc.close();
+    if (video && !wasPaused) void video.play();
+  }
+}
+
+/** One transparent PNG per verse, zipped. */
+export async function exportPngs(scene: Scene, surah: number, o: Orientation, q: Quality): Promise<Blob> {
+  const [w, h] = dims(o, q);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const zip = new JSZip();
+  for (const v of scene.verses) {
+    ctx.clearRect(0, 0, w, h);
+    drawVerse(ctx, w, h, v, scene.style, 1);
+    const blob: Blob = await new Promise((res) => canvas.toBlob((b) => res(b!), 'image/png'));
+    zip.file(`surah-${surah}-ayah-${v.n}.png`, blob);
+  }
+  return zip.generateAsync({ type: 'blob' });
+}

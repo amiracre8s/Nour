@@ -1,0 +1,21 @@
+import { createRoot } from 'react-dom/client';
+import '@fontsource/amiri-quran/400.css';
+import '@fontsource/noto-sans-arabic/400.css';
+import '@fontsource/ibm-plex-sans-arabic/400.css';
+import '@fontsource/noto-naskh-arabic/400.css';
+import '@fontsource/ibm-plex-sans-arabic/300.css';
+import '@fontsource/ibm-plex-sans-arabic/500.css';
+import '@fontsource/ibm-plex-sans-arabic/600.css';
+import '@fontsource/outfit/300.css';
+import '@fontsource/outfit/400.css';
+import '@fontsource/outfit/500.css';
+import '@fontsource/playfair-display/600.css';
+import '@fontsource/readex-pro/300.css';
+import '@fontsource/readex-pro/400.css';
+import '@fontsource/readex-pro/500.css';
+import '@fontsource/readex-pro/600.css';
+import '@fontsource/scheherazade-new/400.css';
+import './styles.css';
+import App from './App';
+
+createRoot(document.getElementById('root')!).render(<App />);
