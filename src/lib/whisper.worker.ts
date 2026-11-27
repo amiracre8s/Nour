@@ -1,11 +1,9 @@
 import { pipeline, env } from '@huggingface/transformers';
 
 env.allowLocalModels = false;
-// In the desktop app the model is fetched through the app itself, which keeps one copy on disk (see electron/main.cjs)
-if (self.location.protocol === 'app:') {
-  env.remoteHost = `${self.location.origin}/hf/`;
-  env.useBrowserCache = false;
-}
+// In the desktop app the model is fetched through a small local server that keeps one copy on disk (see electron/main.cjs)
+const desktop = self.location.protocol === 'app:';
+if (desktop) env.useBrowserCache = false;
 // load the recognition runtime from our own files (public/ort), not a CDN, so the packaged app works offline
 const ort = `${self.location.origin}/ort/ort-wasm-simd-threaded.asyncify`;
 env.backends.onnx.wasm!.wasmPaths = { mjs: `${ort}.mjs`, wasm: `${ort}.wasm` };
@@ -17,6 +15,7 @@ const files = new Map<string, { loaded: number; total: number }>();
 
 async function load() {
   if (asr) return asr;
+  if (desktop) env.remoteHost = `http://127.0.0.1:${await (await fetch('/model-port')).text()}/`;
   asr = await pipeline('automatic-speech-recognition', MODEL, {
     dtype: { encoder_model: 'q8', decoder_model_merged: 'q4' },
     device: 'wasm',
