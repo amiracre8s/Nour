@@ -1,6 +1,11 @@
 import { pipeline, env } from '@huggingface/transformers';
 
 env.allowLocalModels = false;
+// In the desktop app the model is fetched through the app itself, which keeps one copy on disk (see electron/main.cjs)
+if (self.location.protocol === 'app:') {
+  env.remoteHost = `${self.location.origin}/hf/`;
+  env.useBrowserCache = false;
+}
 // load the recognition runtime from our own files (public/ort), not a CDN, so the packaged app works offline
 const ort = `${self.location.origin}/ort/ort-wasm-simd-threaded.asyncify`;
 env.backends.onnx.wasm!.wasmPaths = { mjs: `${ort}.mjs`, wasm: `${ort}.wasm` };
