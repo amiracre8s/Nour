@@ -15,6 +15,9 @@ export type QuranIndex = {
 
 let cached: Promise<QuranIndex> | null = null;
 
+/** Matching key that ignores Quran-script spelling (الحيوة/الحياة, متع/متاع, ءامنوا/آمنوا): no hamza, no inner alef. */
+const key = (w: string) => normalize(w).replace(/ء/g, '').replace(/(?<=.)ا/g, '').replace(/(?<=..)وه$/, 'ه');
+
 export function loadIndex(): Promise<QuranIndex> {
   return (cached ??= (async () => {
     const r = await fetch('https://api.quran.com/api/v4/quran/verses/uthmani_simple');
@@ -25,7 +28,7 @@ export function loadIndex(): Promise<QuranIndex> {
       const [s, a] = v.verse_key.split(':').map(Number);
       idx.refs.push({ s, a });
       for (const w of v.text_uthmani_simple.split(/\s+/).filter(Boolean)) {
-        idx.words.push(normalize(w));
+        idx.words.push(key(w));
         idx.verseOf.push(vi);
       }
     });
@@ -41,8 +44,8 @@ export function loadIndex(): Promise<QuranIndex> {
   })().catch((e) => ((cached = null), Promise.reject(e))));
 }
 
-const BASMALA = ['بسم', 'الله', 'الرحمن', 'الرحيم'];
-const TAAWWUDH = ['اعوذ', 'بالله', 'من', 'الشيطان', 'الرجيم'];
+const BASMALA = ['بسم', 'الله', 'الرحمن', 'الرحيم'].map(key);
+const TAAWWUDH = ['اعوذ', 'بالله', 'من', 'الشيطان', 'الرجيم'].map(key);
 
 function stripPreamble(t: string[]): { words: string[]; hadBasmala: boolean } {
   let i = 0;
@@ -83,12 +86,23 @@ function localAlign(T: string[], Q: string[]) {
     else if (d === 2) i--;
     else j--;
   }
-  return { score: best, qStart: j, qEnd: bj - 1 };
+  return { score: best, qStart: j, qEnd: bj - 1, tStart: i };
+}
+
+/** First recited word of the ayah: the guess, nudged to where the first two heard words match best. */
+function startAt(T: string[], Q: string[], vs: number, ve: number, guess: number): number {
+  let best = Math.max(vs, Math.min(ve, guess));
+  let bestScore = 0.9;
+  for (let p = Math.max(vs, guess - 3); p <= Math.min(ve, guess + 3); p++) {
+    const sc = sim(T[0], Q[p]) + (T[1] && p + 1 < Q.length ? sim(T[1], Q[p + 1]) : 0);
+    if (sc > bestScore) (bestScore = sc), (best = p);
+  }
+  return best;
 }
 
 /** Which surah and ayah range was recited? Returns the best few guesses, strongest first. */
 export function detect(idx: QuranIndex, hyp: Word[]): Candidate[] {
-  const { words: T, hadBasmala } = stripPreamble(hyp.map((h) => normalize(h.word.trim())).filter(Boolean));
+  const { words: T, hadBasmala } = stripPreamble(hyp.map((h) => key(h.word.trim())).filter(Boolean));
   if (T.length < 3) return [];
 
   // vote for where in the Quran the recitation starts (rare words and word pairs count more)
@@ -122,10 +136,10 @@ export function detect(idx: QuranIndex, hyp: Word[]): Candidate[] {
     while (vs > 0 && idx.verseOf[vs - 1] === idx.verseOf[pos]) vs--;
     let ve = pos;
     while (ve + 1 < idx.words.length && idx.verseOf[ve + 1] === idx.verseOf[pos]) ve++;
-    const key = `${first.s}:${from}-${last.a}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ surah: first.s, from, to: Math.max(from, last.a), score: Math.min(1, r.score / T.length), startWord: pos - vs, firstLen: ve - vs + 1 });
+    const id = `${first.s}:${from}-${last.a}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ surah: first.s, from, to: Math.max(from, last.a), score: Math.min(1, r.score / T.length), startWord: startAt(T, idx.words, vs, ve, pos - r.tStart) - vs, firstLen: ve - vs + 1 });
   }
   return out.sort((a, b) => b.score - a.score).slice(0, 3);
 }

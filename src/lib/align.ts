@@ -2,17 +2,25 @@ import { normalize, sim } from './arabic';
 
 export type Word = { word: string; start: number; end: number };
 
+const GAP = 0.6; // a word heard but not in the text, or in the text but not heard
+const JUMP = 2.5; // the reciter goes back to repeat (or skips ahead)
+const EDGE = 0.6; // heard words before the first ayah or after the last (ta'awwudh, bismillah, a closing du'a, noise)
+const MIN_WORDS = 2; // a stretch needs this many matched words to count as reciting that ayah
+
 /**
- * Match recognised words (with times) to the known verse text; returns each verse's start time.
- * Semi-global DP: all verse words must be placed, extra leading/trailing recognised words
- * (ta'awwudh, bismillah, noise) are free. Banded so a whole surah stays cheap.
+ * Follow the recitation through the verse text and return when each shown ayah starts.
+ * Reciters often repeat: the path may jump back to any earlier word, so one ayah can be shown
+ * more than once. `order[k]` is the verse shown from `starts[k]`. Leading recognised words
+ * (ta'awwudh, bismillah) cost little.
  */
-export function alignVerses(verses: string[], hyp: Word[]): { starts: number[]; end: number; ratio: number } {
+export function alignVerses(verses: string[], hyp: Word[]): { starts: number[]; order: number[]; end: number; ratio: number } {
   const exp: string[] = [];
   const vidx: number[] = [];
   verses.forEach((v, i) =>
     v.split(/\s+/).filter(Boolean).forEach((w) => {
-      exp.push(normalize(w));
+      const x = normalize(w);
+      if (!x || /^[ۖ-ۭ]+$/.test(w)) return; // stop signs are not spoken
+      exp.push(x);
       vidx.push(i);
     }),
   );
@@ -21,70 +29,111 @@ export function alignVerses(verses: string[], hyp: Word[]): { starts: number[]; 
   const m = hw.length;
   if (!n || !m) throw new Error('Nothing to align');
 
-  const GAP = 0.6;
-  const B = Math.max(60, Math.ceil(0.15 * Math.max(n, m)));
-  const W = 2 * B + 1;
-  const lo = (i: number) => Math.max(0, Math.round((i * m) / n) - B);
-  const dp: Float32Array[] = [];
-  const bt: Uint8Array[] = []; // 1 diagonal, 2 skip expected, 3 skip recognised
-  for (let i = 0; i <= n; i++) {
-    dp.push(new Float32Array(W).fill(Infinity));
-    bt.push(new Uint8Array(W));
-  }
-  const at = (i: number, j: number) => {
-    const k = j - lo(i);
-    return k < 0 || k >= W || j > m ? Infinity : dp[i][k];
+  // rows: heard words consumed (0..m); columns: text words consumed (0..n)
+  // word similarity, computed once per distinct pair (long surahs repeat words a lot)
+  const ids = (ws: string[]) => {
+    const u = new Map<string, number>();
+    return { id: ws.map((w) => u.get(w) ?? (u.set(w, u.size), u.size - 1)), words: [...u.keys()] };
   };
-  for (let j = 0; j < W && j <= m; j++) dp[0][j] = 0; // free recognised prefix
-
-  for (let i = 1; i <= n; i++) {
-    const l = lo(i);
-    for (let j = l; j <= Math.min(m, l + W - 1); j++) {
-      const k = j - l;
-      let best = at(i - 1, j) + GAP;
-      let how = 2;
-      if (j >= 1) {
-        const c = at(i - 1, j - 1) + (1 - sim(exp[i - 1], hw[j - 1]));
-        if (c < best) (best = c), (how = 1);
-        if (k > 0 && dp[i][k - 1] + GAP < best) (best = dp[i][k - 1] + GAP), (how = 3);
-      }
-      dp[i][k] = best;
-      bt[i][k] = how;
+  const E = ids(exp);
+  const H = ids(hw);
+  const memo = new Float32Array(E.words.length * H.words.length).fill(-1);
+  const S = (a: number, b: number) => {
+    const k = E.id[a] * H.words.length + H.id[b];
+    return memo[k] >= 0 ? memo[k] : (memo[k] = sim(E.words[E.id[a]], H.words[H.id[b]]));
+  };
+  const bt = Array.from({ length: m + 1 }, () => new Uint8Array(n + 1)); // 1 match, 2 skip heard, 3 skip text, 4 jump
+  const jumpFrom = new Int32Array(m + 1);
+  let prev = new Float32Array(n + 1).fill(Infinity);
+  prev[0] = 0;
+  for (let j = 1; j <= n; j++) (prev[j] = prev[j - 1] + GAP), (bt[0][j] = 3);
+  let bestEnd = prev[n] + EDGE * m;
+  let endRow = 0;
+  for (let i = 1; i <= m; i++) {
+    const cur = new Float32Array(n + 1);
+    cur[0] = i * EDGE; // still before the recitation: cheap
+    bt[i][0] = 2;
+    for (let j = 1; j <= n; j++) {
+      let best = prev[j - 1] + (1 - S(j - 1, i - 1));
+      let how = 1;
+      if (prev[j] + GAP < best) (best = prev[j] + GAP), (how = 2);
+      if (cur[j - 1] + GAP < best) (best = cur[j - 1] + GAP), (how = 3);
+      cur[j] = best;
+      bt[i][j] = how;
     }
+    // go back to repeat: from the best place on this row to any earlier word
+    let arg = 1;
+    for (let j = 2; j <= n; j++) if (cur[j] < cur[arg]) arg = j;
+    jumpFrom[i] = arg;
+    for (let j = 1; j < arg; j++) if (cur[arg] + JUMP < cur[j]) (cur[j] = cur[arg] + JUMP), (bt[i][j] = 4);
+    const e = cur[n] + EDGE * (m - i);
+    if (e < bestEnd) (bestEnd = e), (endRow = i);
+    prev = cur;
   }
+  let i = endRow;
+  let j = n;
 
-  let j = lo(n);
-  for (let x = lo(n); x <= Math.min(m, lo(n) + W - 1); x++) if (at(n, x) < at(n, j)) j = x; // free suffix
-  if (!isFinite(at(n, j))) throw new Error('Could not match the recitation to these verses');
-  const match: (number | null)[] = new Array(n).fill(null);
-  let i = n;
-  while (i > 0) {
-    const how = bt[i][j - lo(i)];
+  // walk back, collecting matched (text word, heard word) pairs in time order
+  const pairs: [number, number][] = [];
+  while (i > 0 && j > 0) {
+    const how = bt[i][j];
     if (how === 1) {
-      if (sim(exp[i - 1], hw[j - 1]) >= 0.5) match[i - 1] = j - 1;
+      if (S(j - 1, i - 1) >= 0.5) pairs.push([j - 1, i - 1]);
       i--, j--;
     } else if (how === 2) i--;
     else if (how === 3) j--;
+    else if (how === 4) j = jumpFrom[i];
     else break;
   }
+  pairs.reverse();
+  if (!pairs.length) throw new Error('Could not match the recitation to these verses');
 
-  const known = match.map((h, k) => (h === null ? null : k)).filter((k): k is number => k !== null);
-  if (!known.length) throw new Error('Could not match the recitation to these verses');
-  const t: number[] = new Array(n);
-  for (const k of known) t[k] = hyp[match[k]!].start;
-  for (let k = 0, prev = -1; k < n; k++) {
-    if (match[k] !== null) {
-      prev = k;
-      continue;
-    }
-    const next = known.find((x) => x > k);
-    if (prev < 0) t[k] = t[next!];
-    else if (next === undefined) t[k] = t[prev];
-    else t[k] = t[prev] + ((t[next] - t[prev]) * (k - prev)) / (next - prev);
+  // stretches of one verse; drop stretches too short to trust, then join neighbours of the same verse
+  type Run = { v: number; first: number; last: number; words: number };
+  let runs: Run[] = [];
+  for (const [e, h] of pairs) {
+    const r = runs[runs.length - 1];
+    if (r && r.v === vidx[e]) (r.last = h), r.words++;
+    else runs.push({ v: vidx[e], first: h, last: h, words: 1 });
   }
-  const starts = verses.map((_, v) => t[vidx.indexOf(v)]);
+  if (runs.some((r) => r.words >= MIN_WORDS)) runs = runs.filter((r) => r.words >= MIN_WORDS);
+  runs = runs.reduce<Run[]>((acc, r) => {
+    const p = acc[acc.length - 1];
+    if (p && p.v === r.v) (p.last = r.last), (p.words += r.words);
+    else acc.push({ ...r });
+    return acc;
+  }, []);
+
+  const pause = (k: number) => (k > 0 ? hyp[k].start - hyp[k - 1].end : Infinity); // silence before heard word k
+  const PHRASE = 0.25;
+
+  // a verse that was recited but not recognised sits between its neighbours
+  const order: number[] = [];
+  const starts: number[] = [];
+  runs.forEach((r, k) => {
+    const p = runs[k - 1];
+    // switch at the longest pause between the two stretches; the first ayah starts with its phrase
+    let at = r.first;
+    if (p) {
+      for (let x = r.first; x > p.last; x--) if (pause(x) > pause(at)) at = x;
+    } else while (at > 0 && pause(at) < PHRASE) at--;
+    const t = hyp[at].start;
+    if (p && r.v > p.v + 1) {
+      const t0 = hyp[p.last].end;
+      const gap = r.v - p.v;
+      for (let v = p.v + 1; v < r.v; v++) (order.push(v), starts.push(t0 + ((t - t0) * (v - p.v)) / gap));
+    }
+    order.push(r.v);
+    starts.push(t);
+  });
+  for (let v = order[0] - 1; v >= 0 && order[0] > 0; v--) (order.unshift(v), starts.unshift(starts[0])); // never heard before the first match
   for (let s = 1; s < starts.length; s++) starts[s] = Math.max(starts[s], starts[s - 1] + 0.05);
-  const lastKnown = known[known.length - 1];
-  const end = Math.max(hyp[match[lastKnown]!].end ?? hyp[match[lastKnown]!].start + 0.4, starts[starts.length - 1] + 0.3);
-  return { starts, end, ratio: known.length / n };
+  let lastHeard = runs[runs.length - 1].last;
+  while (lastHeard + 1 < m && pause(lastHeard + 1) < PHRASE) lastHeard++; // the last ayah ends with its phrase
+  const end = Math.max(hyp[lastHeard].end, starts[starts.length - 1] + 0.3);
+  const seen = new Set(pairs.map(([e]) => e));
+  // verses after the last recognised one (selected but not heard) are shown briefly at the end
+  for (let v = Math.max(...order) + 1; v < verses.length; v++) (order.push(v), starts.push(end - 0.05 * (verses.length - v)));
+  for (let s = 1; s < starts.length; s++) starts[s] = Math.max(starts[s], starts[s - 1] + 0.05);
+  return { starts, order, end: Math.max(end, starts[starts.length - 1] + 0.3), ratio: seen.size / n };
 }

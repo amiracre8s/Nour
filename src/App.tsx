@@ -21,7 +21,7 @@ const save = (blob: Blob, name: string) => {
 };
 
 type Mode = 'reciter' | 'upload';
-type Sync = { starts: number[]; end: number; key: string; words?: ([number, number][] | null)[] };
+type Sync = { starts: number[]; end: number; key: string; words?: ([number, number][] | null)[]; order?: number[] }; // order: which verse each start shows (repeats)
 type Busy = { text: string; frac?: number } | null;
 
 const SIGN = /^[\u06d6-\u06ed\u0615-\u061a]+$/;
@@ -160,6 +160,7 @@ export default function App() {
 
   const onAudio = async (f: File) => {
     setFile(f);
+    setTrim(null); // a new recording starts with no cut from the last one
     setSync(null);
     setTranscript(null);
     setCandidates(null);
@@ -253,7 +254,7 @@ export default function App() {
       setBusy({ text: 'Preparing…' });
       const words = await ensureTranscript();
       const r = alignVerses(verses.map((v) => v.text), words);
-      setSync({ starts: r.starts, end: r.end, key });
+      setSync({ starts: r.starts, end: r.end, key, order: r.order });
       const pct = Math.round(r.ratio * 100);
       setSyncNote(`Method: Quran recognition, ${pct}% of words matched.${pct < 60 ? ' Low match, check the timeline.' : ''}`);
       seek(Math.max(0, r.starts[0]));
@@ -274,7 +275,7 @@ export default function App() {
   }, [pendingSync, versesReady, audio]);
 
   const scene: Scene = useMemo(
-    () => ({ verses, starts: activeSync?.starts ?? [], end: activeSync?.end ?? 0, style, words: activeSync?.words }),
+    () => ({ verses: activeSync?.order ? activeSync.order.map((k) => verses[k]).filter(Boolean) : verses, starts: activeSync?.starts ?? [], end: activeSync?.end ?? 0, style, words: activeSync?.words }),
     [verses, activeSync, style],
   );
 
@@ -309,7 +310,7 @@ export default function App() {
       const ctx = c.getContext('2d')!;
       drawBackground(ctx, c.width, c.height, bg, style.dim);
       const a = (activeSync ? activeAt(scene, t) : null) ?? (versesReady && !playing && mode === 'reciter' && (!activeSync || t < activeSync.starts[0]) ? { i: 0, alpha: 1 } : null);
-      if (a && verses[a.i]) drawVerse(ctx, c.width, c.height, verses[a.i], style, a.alpha, 't' in a ? { p: a.p, t: a.t, times: scene.words?.[a.i] } : undefined);
+      if (a && scene.verses[a.i]) drawVerse(ctx, c.width, c.height, scene.verses[a.i], style, a.alpha, 't' in a ? { p: a.p, t: a.t, times: scene.words?.[a.i] } : undefined);
       const gd = guides.current;
       if (gd.x || gd.y) {
         ctx.save();
@@ -519,7 +520,7 @@ export default function App() {
                 checked={trimOn}
                 onChange={(e) => (setTrimOn(e.target.checked), setPendingSync(true))}
               />
-              {t('Start the first ayah where the recitation begins (its English is hidden)')}
+              {t('Start the first ayah where the recitation begins')}
             </label>
           )}
           {syncNote && <p className="hint">{syncNote}</p>}
@@ -646,7 +647,7 @@ export default function App() {
             starts={activeSync?.starts ?? []}
             end={activeSync?.end ?? audio.duration}
             plain={!activeSync}
-            labels={verses.map((v) => v.n)}
+            labels={scene.verses.map((v) => v.n)}
             time={time}
             onSeek={seek}
             lang={lang}
