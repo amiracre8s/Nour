@@ -61,13 +61,17 @@ export async function exportVideo(job: VideoJob): Promise<Blob> {
   const channels = Math.min(2, audio.numberOfChannels);
   const sr = audio.sampleRate;
 
-  const codec = job.quality === '2k' ? 'avc1.640033' : 'avc1.640028';
-  const vcfg: VideoEncoderConfig = { codec, width: w, height: h, bitrate: job.quality === '2k' ? 16_000_000 : 8_000_000, framerate: fps };
+  // H.264 High first; some phones (and Android test phones) only have Main or Baseline, which look nearly the same
+  const level = job.quality === '2k' ? '33' : '28';
+  const vcfg: VideoEncoderConfig = { codec: `avc1.6400${level}`, width: w, height: h, bitrate: job.quality === '2k' ? 16_000_000 : 8_000_000, framerate: fps };
   // Safari / iPhone: in the default mode the encoder holds frames back, so the queue wait below never ends.
   if (isWebKit) vcfg.latencyMode = 'realtime';
-  if (!(await VideoEncoder.isConfigSupported(vcfg)).supported) {
-    throw new Error(`This browser cannot encode H.264 at ${w}×${h}. Try HD, or use Chrome.`);
+  let ok = false;
+  for (const profile of ['6400', '4d00', '4200']) {
+    vcfg.codec = `avc1.${profile}${level}`;
+    if ((await VideoEncoder.isConfigSupported(vcfg)).supported) { ok = true; break; }
   }
+  if (!ok) throw new Error(`This browser cannot encode H.264 at ${w}×${h}. Try HD, or use Chrome.`);
 
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({

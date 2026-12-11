@@ -1,0 +1,8 @@
+// lets Gradle fetch the Java 21 the add-ons ask for (Android Studio ships a newer one)
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+include ':app'
+
+apply from: 'capacitor.settings.gradle'

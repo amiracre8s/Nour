@@ -5,7 +5,7 @@ env.allowLocalModels = false;
 const desktop = self.location.protocol === 'app:';
 if (desktop) env.useBrowserCache = false;
 // load the recognition runtime from our own files (public/ort), not a CDN, so the packaged app works offline
-const ort = `${self.location.origin}/ort/ort-wasm-simd-threaded.asyncify`;
+const ort = new URL(`${import.meta.env.BASE_URL}ort/ort-wasm-simd-threaded.asyncify`, self.location.origin).href;
 env.backends.onnx.wasm!.wasmPaths = { mjs: `${ort}.mjs`, wasm: `${ort}.wasm` };
 
 const MODEL = 'eventhorizon0/tarteel-ai-onnx-whisper-base-ar-quran'; // Tarteel Quran fine-tune, Apache-2.0

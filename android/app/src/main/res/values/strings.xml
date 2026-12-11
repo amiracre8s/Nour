@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Nour</string>
+    <string name="title_activity_main">Nour</string>
+    <string name="package_name">amira.cre8s</string>
+    <string name="custom_url_scheme">amira.cre8s</string>
+</resources>

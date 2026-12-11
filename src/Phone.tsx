@@ -8,6 +8,7 @@ import type { Clip } from './lib/clips';
 import { verseWords, type Range } from './lib/cuts';
 import type { Orientation, Quality } from './lib/exporter';
 import type { Lang } from './lib/i18n';
+import { isNative, nativeShare } from './lib/native';
 import './phone.css';
 
 type Sync = { starts: number[]; end: number; key: string; order?: number[] };
@@ -277,7 +278,7 @@ export default function Phone({ c }: { c: PhoneCtx }) {
   // the video is made once; Share then opens straight away (phones only allow it right after a tap)
   const [ready, setReady] = useState<File | null>(null);
   useEffect(() => setReady(null), [c.scene, c.clips, c.clipVol, c.orientation, c.quality]);
-  const canShare = typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], 'x.mp4', { type: 'video/mp4' })] });
+  const canShare = isNative() || (typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], 'x.mp4', { type: 'video/mp4' })] }));
   const doSave = async () => {
     const blob = await c.makeVideo();
     if (!blob) return;
@@ -285,7 +286,11 @@ export default function Phone({ c }: { c: PhoneCtx }) {
     setReady(f);
     c.saveBlob(blob, c.videoName);
   };
-  const doShare = () => { if (ready) void navigator.share({ files: [ready] }).catch(() => {}); };
+  const doShare = () => {
+    if (!ready) return;
+    if (isNative()) void nativeShare(ready, ready.name).catch(() => {});
+    else void navigator.share({ files: [ready] }).catch(() => {});
+  };
 
   const ar = c.lang === 'ar';
   const segs = c.activeSync?.starts.length ?? 0;
@@ -312,7 +317,7 @@ export default function Phone({ c }: { c: PhoneCtx }) {
         onPointerDown={c.onCanvasDown} onPointerMove={c.onCanvasMove} onPointerUp={c.onCanvasUp} onPointerCancel={c.onCanvasUp} />
 
       <div className="top" ref={topBar}>
-        <img className="logo" src="/nour-logo.png" alt="Nour نور" />
+        <img className="logo" src={`${import.meta.env.BASE_URL}nour-logo.png`} alt="Nour نور" />
         <button className="chip glass" onClick={() => c.pickLang(ar ? 'en' : 'ar')} aria-label={ar ? 'English' : 'العربية'}>{ar ? 'En' : 'ع'}</button>
       </div>
 
@@ -524,7 +529,7 @@ export default function Phone({ c }: { c: PhoneCtx }) {
         </nav>
       </div>
 
-      {splash && <div className="splash"><img className="star" src="/phone/symbol-white.png" alt="" /><img className="word" src="/phone/logo-black.png" alt="Nour" /></div>}
+      {splash && <div className="splash"><img className="star" src={`${import.meta.env.BASE_URL}phone/symbol-white.png`} alt="" /><img className="word" src={`${import.meta.env.BASE_URL}phone/logo-black.png`} alt="Nour" /></div>}
       <audio ref={c.audioEl} src={c.audioUrl || undefined} onEnded={c.pause} />
     </div>
   );

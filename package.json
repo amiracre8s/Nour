@@ -8,10 +8,16 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "app": "npm run build && electron .",
-    "pack": "npm run build && electron-packager . \"Nour\" --icon=build/nour --platform=darwin --arch=arm64 --out=release --overwrite --ignore=\"^/(src|release|dist_release|public|build|icon_src|node_modules|\\.claude)($|/)\"",
-    "pack:win": "npm run build && electron-packager . \"Nour\" --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/(src|release|dist_release|public|build|icon_src|node_modules|\\.claude)($|/)\""
+    "build:web": "tsc --noEmit && vite build --base=/Nour/ --outDir dist_web",
+    "pack": "npm run build && electron-packager . \"Nour\" --icon=build/nour --platform=darwin --arch=arm64 --out=release --overwrite --ignore=\"^/(src|release|dist_release|dist_web|public|build|icon_src|node_modules|android|ios|\\.claude)($|/)\"",
+    "pack:win": "npm run build && electron-packager . \"Nour\" --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/(src|release|dist_release|dist_web|public|build|icon_src|node_modules|android|ios|\\.claude)($|/)\""
   },
   "dependencies": {
+    "@capacitor-community/media": "^9.1.0",
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.2",
     "@fontsource/amiri-quran": "^5.3.0",
     "@fontsource/ibm-plex-sans-arabic": "^5.3.0",
     "@fontsource/noto-naskh-arabic": "^5.3.0",
@@ -27,6 +33,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
     "@electron/packager": "^20.3.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

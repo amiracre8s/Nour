@@ -14,13 +14,16 @@ import { dims, exportPngs, exportRange, exportVideo, type Orientation, type Qual
 import { cutTimes, cutVerse, verseWords, type Range } from './lib/cuts';
 import { clipAt, makeClip, mixClipSound, type Clip } from './lib/clips';
 import Phone from './Phone';
+import { isNative, nativeSave } from './lib/native';
 
 // phone layout: phone-size screens in a browser or a phone app; the Mac / Windows app keeps its own layout (?phone=1 forces it for testing)
 const IS_ELECTRON = /Electron/.test(navigator.userAgent);
+// the Android / iPhone app always uses the phone layout, even on a tablet
 const PHONE_Q = '(max-width: 700px)';
 const FORCED = new URLSearchParams(location.search).get('phone');
 
 const save = (blob: Blob, name: string) => {
+  if (isNative()) return void nativeSave(blob, name).catch((e) => alert(`Could not save: ${(e as Error).message ?? e}`)); // phone app: gallery / share menu
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -62,9 +65,9 @@ export default function App() {
 
   const [clips, setClips] = useState<Clip[]>([]);
   const [clipVol, setClipVol] = useState(0); // the clips' own sound under the recitation, 0 = off
-  const [phone, setPhone] = useState(() => (FORCED ? FORCED === '1' : !IS_ELECTRON && matchMedia(PHONE_Q).matches));
+  const [phone, setPhone] = useState(() => (FORCED ? FORCED === '1' : isNative() || (!IS_ELECTRON && matchMedia(PHONE_Q).matches)));
   useEffect(() => {
-    if (FORCED || IS_ELECTRON) return;
+    if (FORCED || IS_ELECTRON || isNative()) return;
     const m = matchMedia(PHONE_Q);
     const f = () => setPhone(m.matches);
     m.addEventListener('change', f);
@@ -550,7 +553,7 @@ export default function App() {
     <div className="app" lang={lang}>
       <aside dir={lang === 'ar' ? 'rtl' : 'ltr'}>
         <div className="head">
-          <h1><img className="logo" src="/nour-logo.png" alt="Nour نور" /></h1>
+          <h1><img className="logo" src={`${import.meta.env.BASE_URL}nour-logo.png`} alt="Nour نور" /></h1>
           <div className="row" style={{ gap: 8 }}>
             <Design lang={lang} />
             <button className="lang" onClick={() => pickLang(lang === 'ar' ? 'en' : 'ar')}>{lang === 'ar' ? 'English' : 'العربية'}</button>
