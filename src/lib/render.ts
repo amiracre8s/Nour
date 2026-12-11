@@ -38,8 +38,6 @@ export type Highlight = { p: number; t: number; times?: [number, number][] | nul
 export type Bg = HTMLImageElement | HTMLVideoElement | null;
 
 export const FADE = 0.25;
-const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
-export const toArabicDigits = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS[+d]);
 
 export function activeAt(scene: Scene, t: number): { i: number; alpha: number; p: number; t: number } | null {
   const { starts, end } = scene;
@@ -54,6 +52,17 @@ export function activeAt(scene: Scene, t: number): { i: number; alpha: number; p
 
 function mediaSize(bg: NonNullable<Bg>): [number, number] {
   return bg instanceof HTMLVideoElement ? [bg.videoWidth, bg.videoHeight] : [bg.naturalWidth, bg.naturalHeight];
+}
+
+// small Nour mark, bottom centre, kept clear of the borders so it never fights the verses
+const logo = typeof Image !== 'undefined' ? Object.assign(new Image(), { src: `${import.meta.env.BASE_URL}nour-logo.png` }) : null;
+export function drawLogo(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  if (!logo || !logo.complete || !logo.naturalWidth) return;
+  const lw = Math.min(w, h) * 0.12, lh = (lw * logo.naturalHeight) / logo.naturalWidth;
+  ctx.save();
+  ctx.globalAlpha = 0.75;
+  ctx.drawImage(logo, (w - lw) / 2, h - lh - h * 0.05, lw, lh);
+  ctx.restore();
 }
 
 export function drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number, bg: Bg, dim: number) {
@@ -158,7 +167,7 @@ export function drawVerse(ctx: CanvasRenderingContext2D, w: number, h: number, v
     }
   }
   if (style.showNumber && !verse.noNumber) {
-    const t = `﴿${toArabicDigits(verse.n)}﴾`;
+    const t = `﴿${verse.n}﴾`;
     units.push({ text: t, segs: [{ t }], weight: 0, num: true });
   }
   const trWords = style.showTranslation && verse.translation ? verse.translation.split(/\s+/) : [];

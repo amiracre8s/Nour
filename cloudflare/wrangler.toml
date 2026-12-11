@@ -1,0 +1,3 @@
+name = "nour-recognize"
+main = "recognize.js"
+compatibility_date = "2026-12-01"

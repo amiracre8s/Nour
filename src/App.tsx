@@ -194,7 +194,9 @@ export default function App() {
     setSyncNote('');
     setStatus('Decoding audio…');
     try {
-      useAudio(await decodeAudio(f), URL.createObjectURL(f));
+      const buf = await decodeAudio(f);
+      // a saved reel is a video: play its sound as plain audio, which every phone can play
+      useAudio(buf, URL.createObjectURL(f.type.startsWith('video/') ? toWav(buf) : f));
       setStatus('');
       setAutoDetect(true);
     } catch (e) {
@@ -395,7 +397,7 @@ export default function App() {
         pic.currentTime = at!.local;
       }
       drawBackground(ctx, c.width, c.height, pic, style.dim);
-      const a = (activeSync ? activeAt(scene, t) : null) ?? (versesReady && !playing && mode === 'reciter' && (!activeSync || t < activeSync.starts[0]) ? { i: 0, alpha: 1 } : null);
+      const a = (activeSync ? activeAt(scene, t) : null) ?? (versesReady && !playing && (mode === 'reciter' || activeSync) && (!activeSync || t < activeSync.starts[0] + 0.3) ? { i: 0, alpha: 1 } : null);
       if (a && scene.verses[a.i]) drawVerse(ctx, c.width, c.height, scene.verses[a.i], style, a.alpha, 't' in a ? { p: a.p, t: a.t, times: scene.words?.[a.i] } : undefined);
       const gd = guides.current;
       if (gd.x || gd.y) {
@@ -629,7 +631,8 @@ export default function App() {
             </>
           ) : (
             <>
-              <input type="file" accept="audio/*" onChange={(e) => e.target.files?.[0] && onAudio(e.target.files[0])} />
+              <input type="file" accept="audio/*,video/*" onChange={(e) => e.target.files?.[0] && onAudio(e.target.files[0])} />
+              <p className="hint">Audio or video. From Instagram: Share, Save the reel, then choose it here.</p>
               <button className="primary" disabled={!audio || !!busy} onClick={() => runDetect()}>
                 {t('Detect surah & ayah')}
               </button>

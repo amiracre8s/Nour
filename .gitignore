@@ -7,3 +7,5 @@ dist_release
 dist_web
 test-results
 playwright-report
+
+.env.local

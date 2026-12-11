@@ -14,20 +14,23 @@
 .ph * { box-sizing: border-box; }
 .ph h3, .ph p { margin: 0; }
 /* the Mac app's general button / label / section looks do not apply here */
-.ph button, .ph button:hover:not(:disabled) { font: inherit; color: inherit; border: 0; background: var(--b, none); padding: 0; border-radius: 0; transform: none; cursor: pointer; }
+.ph button { font: inherit; color: inherit; border: 0; background: var(--b, none); padding: 0; border-radius: 0; transform: none; cursor: pointer; }
+/* a touch screen keeps 'hover' after a tap: only undo the Mac look, never the shape, colour or border */
+.ph button:hover:not(:disabled) { background: var(--b, none); transform: none; }
 .ph button:disabled { opacity: .38; cursor: default; }
 .ph label { display: block; gap: 0; font-size: inherit; color: inherit; flex: none; }
 .ph section { margin: 0; border: 0; gap: 0; display: block; }
 .ph .glass { background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); border: 1px solid var(--edge); box-shadow: 0 20px 50px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.1); }
 
 /* ---------- preview: the whole video frame, nothing cropped ---------- */
-.ph .backdrop { position: absolute; inset: -40px; background: #111 center / cover no-repeat; filter: blur(34px) brightness(.55); }
+.ph .backdrop { position: absolute; inset: -40px; background: #111 center / cover no-repeat; filter: blur(26px) brightness(.92) saturate(1.05); }
 .ph canvas.pv { position: absolute; transform-origin: 50% 0; transition: transform .5s var(--ease); cursor: grab; }
 
 /* ---------- top ---------- */
 .ph .top { position: absolute; top: var(--top); left: 18px; right: 18px; display: flex; align-items: center; justify-content: space-between; z-index: 5; }
 .ph .top .logo { height: 19px; filter: none; display: block; }
 .ph .chip { height: 36px; min-width: 36px; padding: 0 12px; border-radius: 999px; display: grid; place-items: center; font-size: 14px; font-weight: 500; }
+.ph .chip .ar-g { width: 36px; height: 36px; display: block; margin: 0 -12px; }
 .ph .toast { position: absolute; top: calc(var(--top) + 46px); left: 18px; right: 18px; z-index: 7; border-radius: 18px; padding: 11px 16px; font-size: 13px; line-height: 1.4; }
 .ph .toast i { display: block; height: 3px; margin-top: 8px; border-radius: 2px; background: linear-gradient(90deg, #fff calc(var(--p) * 100%), rgba(255,255,255,.2) 0); }
 

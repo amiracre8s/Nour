@@ -1,6 +1,6 @@
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import JSZip from 'jszip';
-import { activeAt, drawBackground, drawVerse, type Bg, type Scene } from './render';
+import { activeAt, drawBackground, drawLogo, drawVerse, type Bg, type Scene } from './render';
 
 export type Orientation = 'vertical' | 'landscape';
 export type Quality = 'hd' | '2k';
@@ -113,6 +113,7 @@ export async function exportVideo(job: VideoJob): Promise<Blob> {
       drawBackground(ctx, w, h, pic, scene.style.dim);
       const a = activeAt(scene, t);
       if (a) drawVerse(ctx, w, h, scene.verses[a.i], scene.style, a.alpha, { p: a.p, t: a.t, times: scene.words?.[a.i] });
+      drawLogo(ctx, w, h);
       const frame = new VideoFrame(canvas, { timestamp: Math.round((f * 1e6) / fps), duration: Math.round(1e6 / fps) });
       venc.encode(frame, { keyFrame: f % (fps * 2) === 0 });
       frame.close();
@@ -161,6 +162,7 @@ export async function exportPngs(scene: Scene, surah: number, o: Orientation, q:
   for (const v of scene.verses) {
     ctx.clearRect(0, 0, w, h);
     drawVerse(ctx, w, h, v, scene.style, 1);
+    drawLogo(ctx, w, h);
     const blob: Blob = await new Promise((res) => canvas.toBlob((b) => res(b!), 'image/png'));
     zip.file(`surah-${surah}-ayah-${v.n}.png`, blob);
   }

@@ -12,6 +12,26 @@ import { isNative, nativeShare } from './lib/native';
 import './phone.css';
 
 type Sync = { starts: number[]; end: number; key: string; order?: number[] };
+/** the Arabic letter, drawn and measured on one canvas so its ink sits exactly in the middle of the circle */
+function ArG() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const cv = ref.current!;
+    const dpr = window.devicePixelRatio || 1, S = 36;
+    cv.width = cv.height = S * dpr;
+    const ctx = cv.getContext('2d')!;
+    ctx.scale(dpr, dpr);
+    ctx.fillStyle = getComputedStyle(cv).color;
+    ctx.font = '500 21px system-ui, -apple-system, sans-serif';
+    ctx.textBaseline = 'alphabetic';
+    const m = ctx.measureText('ع');
+    const x = S / 2 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2;
+    const y = S / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2 - 1.3;
+    ctx.fillText('ع', x, y);
+  }, []);
+  return <canvas ref={ref} className="ar-g" aria-hidden />;
+}
+
 export type PhoneCtx = {
   lang: Lang; pickLang: (l: Lang) => void; t: (k: string) => string;
   chapters: Chapter[]; reciters: Reciter[]; chapterName: (n: number) => string;
@@ -334,7 +354,7 @@ export default function Phone({ c }: { c: PhoneCtx }) {
 
       <div className="top" ref={topBar}>
         <img className="logo" src={`${import.meta.env.BASE_URL}nour-logo.png`} alt="Nour نور" />
-        <button className="chip glass" onClick={() => c.pickLang(ar ? 'en' : 'ar')} aria-label={ar ? 'English' : 'العربية'}>{ar ? 'En' : 'ع'}</button>
+        <button className="chip glass" onClick={() => c.pickLang(ar ? 'en' : 'ar')} aria-label={ar ? 'English' : 'العربية'}>{ar ? 'En' : <ArG />}</button>
       </div>
 
       {(c.busy || c.status) && (
