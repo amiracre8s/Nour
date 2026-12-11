@@ -34,6 +34,23 @@ function seek(v: HTMLVideoElement, t: number): Promise<void> {
   });
 }
 
+const isWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent);
+
+const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000];
+
+/** Safari gives the whole MP4 audio descriptor instead of the 2-byte AAC header, and the muxer wraps it
+ * again, so the sound will not play. Replace it with the plain AAC-LC header. Chrome's header is left as is. */
+function fixAacHeader(m: EncodedAudioChunkMetadata | undefined, sr: number, ch: number) {
+  const d = m?.decoderConfig;
+  if (!d) return m;
+  const desc = d.description;
+  const first = !desc ? undefined : ArrayBuffer.isView(desc) ? new Uint8Array(desc.buffer, desc.byteOffset, 1)[0] : new Uint8Array(desc, 0, 1)[0];
+  const fi = AAC_RATES.indexOf(sr);
+  if ((desc && first !== 0x03) || fi < 0) return m;
+  const asc = new Uint8Array([(2 << 3) | (fi >> 1), ((fi & 1) << 7) | (ch << 3)]);
+  return { ...m, decoderConfig: { ...d, description: asc } };
+}
+
 export async function exportVideo(job: VideoJob): Promise<Blob> {
   const { scene, audio, bg, fps, signal } = job;
   const [w, h] = dims(job.orientation, job.quality);
@@ -43,7 +60,9 @@ export async function exportVideo(job: VideoJob): Promise<Blob> {
   const sr = audio.sampleRate;
 
   const codec = job.quality === '2k' ? 'avc1.640033' : 'avc1.640028';
-  const vcfg = { codec, width: w, height: h, bitrate: job.quality === '2k' ? 16_000_000 : 8_000_000, framerate: fps };
+  const vcfg: VideoEncoderConfig = { codec, width: w, height: h, bitrate: job.quality === '2k' ? 16_000_000 : 8_000_000, framerate: fps };
+  // Safari / iPhone: in the default mode the encoder holds frames back, so the queue wait below never ends.
+  if (isWebKit) vcfg.latencyMode = 'realtime';
   if (!(await VideoEncoder.isConfigSupported(vcfg)).supported) {
     throw new Error(`This browser cannot encode H.264 at ${w}×${h}. Try HD, or use Chrome.`);
   }
@@ -58,7 +77,7 @@ export async function exportVideo(job: VideoJob): Promise<Blob> {
   let encErr: unknown = null;
   const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => (encErr = e) });
   venc.configure(vcfg);
-  const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => (encErr = e) });
+  const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, fixAacHeader(m, sr, channels)), error: (e) => (encErr = e) });
   aenc.configure({ codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: channels, bitrate: 192_000 });
 
   const canvas = document.createElement('canvas');
