@@ -291,13 +291,17 @@ export default function Phone({ c }: { c: PhoneCtx }) {
   const [ready, setReady] = useState<File | null>(null);
   useEffect(() => setReady(null), [c.scene, c.clips, c.clipVol, c.orientation, c.quality]);
   const canShare = isNative() || (typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], 'x.mp4', { type: 'video/mp4' })] }));
+  // iPhone Safari saves downloads to Files; the only way into Photos is the share sheet's "Save Video"
+  const iosWeb = !isNative() && canShare && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
   const doSave = async () => {
     const blob = await c.makeVideo();
     if (!blob) return;
     const f = new File([blob], c.videoName, { type: 'video/mp4' });
     setReady(f);
-    c.saveBlob(blob, c.videoName);
+    if (!iosWeb) c.saveBlob(blob, c.videoName);
   };
+  // the video alone (no caption), so the sheet offers "Save Video"
+  const toPhotos = () => { if (ready) void navigator.share({ files: [ready] }).catch(() => {}); };
   const doShare = () => {
     if (!ready) return;
     if (isNative()) void nativeShare(ready, ready.name, c.shareText).catch(() => {});
@@ -516,8 +520,13 @@ export default function Phone({ c }: { c: PhoneCtx }) {
               </div>
               <div className="hint it">{c.ew} × {c.eh}{c.activeSync ? ` · ${c.scene.verses.length} ${t(c.scene.verses.length === 1 ? 'ayah' : 'ayahs')} · ${fmt(c.activeSync.end - c.activeSync.starts[0] + 1.4)}` : ''}</div>
               {c.progress === null ? (<>
-                <button className="big primary it" disabled={!c.activeSync || !c.audio || !!c.busy} onClick={doSave}>{I.save}{t('Save video')}</button>
-                {canShare && <button className="big ghost it" disabled={!ready} onClick={doShare}>{I.share}{ready ? t('Share') : t('Share (after saving)')}</button>}
+                {iosWeb && ready ? (<>
+                  <button className="big primary it" onClick={toPhotos}>{I.save}{t('Save to Photos')}</button>
+                  <div className="hint it">{t('Then choose “Save Video”.')} <button className="link" onClick={() => c.saveBlob(ready, ready.name)}>{t('Save to Files instead')}</button></div>
+                </>) : (
+                  <button className="big primary it" disabled={!c.activeSync || !c.audio || !!c.busy} onClick={doSave}>{I.save}{t(iosWeb ? 'Make video' : 'Save video')}</button>
+                )}
+                {canShare && <button className="big ghost it" disabled={!ready} onClick={doShare}>{I.share}{ready ? t('Share') : t(iosWeb ? 'Share (after making)' : 'Share (after saving)')}</button>}
                 <button className="link it" disabled={!c.versesReady} onClick={c.savePngs}>{t('Text only, as see-through PNGs (zip)')}</button>
               </>) : (<>
                 <div className="pbar it"><i style={{ ['--p' as string]: c.progress }} /><span>{Math.round(c.progress * 100)}%</span></div>

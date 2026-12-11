@@ -57,6 +57,11 @@ export const AR: Record<string, string> = {
   'English': 'English',
   'العربية': 'العربية',
   // phone layout
+  'Save to Photos': 'حفظ في الصور',
+  'Then choose “Save Video”.': 'ثم اختر «حفظ الفيديو».',
+  'Save to Files instead': 'أو احفظه في الملفات',
+  'Make video': 'اصنع الفيديو',
+  'Share (after making)': 'مشاركة (بعد صنع الفيديو)',
   'Adding…': 'جارٍ الإضافة…',
   'Share (after saving)': 'مشاركة (بعد الحفظ)',
   'Add at play line': 'أضف عند خط التشغيل',
