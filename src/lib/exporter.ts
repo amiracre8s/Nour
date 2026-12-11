@@ -28,10 +28,14 @@ export const exportRange = (scene: Scene, duration: number): [number, number] =>
   Math.min(duration, scene.end + 0.8),
 ];
 
+/** Move a video to time t. Never waits forever: iPhone sometimes skips the 'seeked' signal. */
 function seek(v: HTMLVideoElement, t: number): Promise<void> {
   return new Promise((res) => {
     if (Math.abs(v.currentTime - t) < 0.001) return res();
-    v.addEventListener('seeked', () => res(), { once: true });
+    let done = false;
+    const fin = () => { if (done) return; done = true; clearTimeout(timer); v.removeEventListener('seeked', fin); res(); };
+    const timer = setTimeout(() => { console.warn('[nour] seek timed out', t.toFixed(2), 'readyState', v.readyState); fin(); }, 1000);
+    v.addEventListener('seeked', fin);
     v.currentTime = t;
   });
 }
@@ -112,7 +116,12 @@ export async function exportVideo(job: VideoJob): Promise<Blob> {
       const frame = new VideoFrame(canvas, { timestamp: Math.round((f * 1e6) / fps), duration: Math.round(1e6 / fps) });
       venc.encode(frame, { keyFrame: f % (fps * 2) === 0 });
       frame.close();
-      while (venc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 4));
+      // wait for the encoder to catch up; if it stops answering, fail with a message instead of hanging forever
+      for (const since = performance.now(); venc.encodeQueueSize > 6; ) {
+        if (performance.now() - since > 15_000) throw new Error('The video encoder stopped responding. Close Nour, open it again and try once more.');
+        if (encErr) throw encErr;
+        await new Promise((r) => setTimeout(r, 4));
+      }
       if (f % 5 === 0) job.onProgress((f / frames) * 0.95);
     }
 
