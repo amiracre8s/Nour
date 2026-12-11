@@ -181,3 +181,5 @@
 @keyframes ph-logo { to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ph .splash { display: none; } .ph.intro .top .logo { opacity: 1; animation: none; } }
 .ph .tlbox { direction: ltr; }
+.ph .pcredits { text-align: center; font-size: 10.5px; line-height: 1.4; color: var(--mute); opacity: .8; margin: 0; }
+.ph .pcredits .cr { unicode-bidi: isolate; display: inline-block; }

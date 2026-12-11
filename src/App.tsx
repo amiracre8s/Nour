@@ -8,12 +8,12 @@ import { detect, loadIndex, type Candidate } from './lib/quranIndex';
 import { transcribe } from './lib/recognize';
 import { fetchReciters, loadReciterAudio, type Reciter } from './lib/reciters';
 import Design from './Design';
-import { AR, eastern, type Lang, trMsg } from './lib/i18n';
+import { AR, type Lang, trMsg } from './lib/i18n';
 import { FONTS, activeAt, drawBackground, drawVerse, type Bg, type Scene, type Style } from './lib/render';
 import { dims, exportPngs, exportRange, exportVideo, type Orientation, type Quality } from './lib/exporter';
 import { cutTimes, cutVerse, verseWords, type Range } from './lib/cuts';
 import { clipAt, makeClip, mixClipSound, type Clip } from './lib/clips';
-import Phone from './Phone';
+import Phone, { Credits } from './Phone';
 import { isNative, nativeSave } from './lib/native';
 
 // phone layout: phone-size screens in a browser or a phone app; the Mac / Windows app keeps its own layout (?phone=1 forces it for testing)
@@ -79,7 +79,7 @@ export default function App() {
   const [tlZoom, setTlZoom] = useState(1);
   const [tab, setTab] = useState(0);
   const t = (k: string) => (lang === 'ar' ? AR[k] ?? k : k);
-  const nn = (x: string | number) => (lang === 'ar' ? eastern(x) : String(x));
+  const nn = (x: string | number) => String(x); // Western digits everywhere, Arabic included
   const pickLang = (l: Lang) => {
     setLang(l);
     try { localStorage.setItem('ayahsync-lang', l); } catch { /* ignore */ }
@@ -457,6 +457,20 @@ export default function App() {
     requestAnimationFrame(() => draw(t));
   };
 
+  // Credit required by Quran Foundation's terms: in the app, and with every shared video
+  const reciterName = mode === 'reciter' ? reciters.find((r) => r.id === reciter)?.name : undefined;
+  type Credit = [string, string];
+  const credits = ([
+    ['Quran data provided by', 'Quran Foundation (quran.foundation)'],
+    reciterName && ['Recitation:', reciterName],
+    style.showTranslation && ['Translation:', 'Saheeh International'],
+  ].filter(Boolean) as Credit[]);
+  const creditsAr = ([
+    ['بيانات القرآن مقدّمة من', 'Quran Foundation'],
+    reciterName && ['التلاوة:', reciterName],
+    style.showTranslation && ['الترجمة:', 'Saheeh International'],
+  ].filter(Boolean) as Credit[]);
+  const shareText = `${chapters.find((c) => c.id === surah)?.name_simple ?? `Surah ${surah}`} ${from}–${from + count - 1}\n${credits.map((c) => c.join(' ')).join('\n')}`;
   const videoName = `surah-${surah}-${from}-${from + count - 1}-${orientation}-${quality}.mp4`;
   const makeVideo = async (): Promise<Blob | null> => {
     if (!audio || !activeSync) return null;
@@ -537,7 +551,7 @@ export default function App() {
           versesReady, busy, status, setStatus, tr: (s) => trMsg(s, lang), style, set,
           clips, setClips, addClips: (f) => void addClips(f), clipVol, setClipVol,
           orientation, setOrientation, quality, setQuality, ew, eh,
-          progress, cancelExport: () => abort.current?.abort(), makeVideo, videoName, savePngs: () => void doPngs(), saveBlob: save,
+          progress, cancelExport: () => abort.current?.abort(), makeVideo, videoName, credits: lang === 'ar' ? creditsAr : credits, shareText, savePngs: () => void doPngs(), saveBlob: save,
           activeSync, scene, time, playing, play, pause, seek,
           onMarkers: (starts, end) => activeSync && (setSync({ ...activeSync, starts, end, key }), draw(time)),
           addMarker, deleteMarker, setMarkerAyah, segOrder,
@@ -776,6 +790,7 @@ export default function App() {
         ) : <div className="tl-wrap" />}
           </div>
           <footer className="dua">صدقة عن أمواتنا وأموات المسلمين أجمعين</footer>
+          <Credits items={lang === 'ar' ? creditsAr : credits} className="credits" rtl={lang === 'ar'} />
         </div>
       </aside>
 

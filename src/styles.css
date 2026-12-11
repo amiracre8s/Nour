@@ -143,3 +143,5 @@ aside > section.on > * { break-inside:avoid; margin-bottom:12px; }
 
 aside > .bar { grid-area:auto; margin-top:auto; position:sticky; bottom:0; flex:none; padding-top:10px; }
 @media (max-width: 860px) { .app { grid-template-rows:auto minmax(0,1fr); grid-template-areas:'pv' 'opts'; } }
+.credits { text-align:center; font-size:calc(10.5px * var(--fs,1)); line-height:1.4; color:var(--mute); opacity:.8; margin:4px 0 0; }
+.credits .cr { unicode-bidi: isolate; display: inline-block; }

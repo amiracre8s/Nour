@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { toArabicDigits } from './lib/render';
 import { AR, type Lang } from './lib/i18n';
 
 type Props = {
@@ -16,7 +15,7 @@ type Props = {
   zoom: number;
   selected?: number; // phone: the marker chosen for editing (index in starts; starts.length = the end mark)
   onSelect?: (i: number) => void;
-  western?: boolean; // phone: marker numbers in Western digits
+  western?: boolean; // unused: marker numbers are always Western digits
   height?: number;
 };
 
@@ -83,7 +82,7 @@ export default function Timeline({ peaks, duration, starts, end, labels, time, o
       g.font = '600 11px system-ui';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(last ? '■' : western ? String(labels[i]) : toArabicDigits(labels[i]), mx, 13.5);
+      g.fillText(last ? '■' : String(labels[i]), mx, 13.5); // Western digits everywhere
     });
     g.textAlign = 'start';
     g.textBaseline = 'alphabetic';

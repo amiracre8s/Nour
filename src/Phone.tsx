@@ -24,7 +24,7 @@ export type PhoneCtx = {
   style: Style; set: <K extends keyof Style>(k: K, v: Style[K]) => void;
   clips: Clip[]; setClips: (f: (c: Clip[]) => Clip[]) => void; addClips: (f: File[]) => void; clipVol: number; setClipVol: (v: number) => void;
   orientation: Orientation; setOrientation: (o: Orientation) => void; quality: Quality; setQuality: (q: Quality) => void; ew: number; eh: number;
-  progress: number | null; cancelExport: () => void; makeVideo: () => Promise<Blob | null>; videoName: string; savePngs: () => void; saveBlob: (b: Blob, name: string) => void;
+  progress: number | null; cancelExport: () => void; makeVideo: () => Promise<Blob | null>; videoName: string; credits: [string, string][]; shareText: string; savePngs: () => void; saveBlob: (b: Blob, name: string) => void;
   activeSync: Sync | null; scene: Scene; time: number; playing: boolean; play: () => void; pause: () => void; seek: (t: number) => void;
   onMarkers: (starts: number[], end: number) => void; addMarker: (t: number) => number | null; deleteMarker: (i: number) => void; setMarkerAyah: (i: number, k: number) => void; segOrder: number[];
   surahKey: (n: number) => string; raw: Verse[]; verses: Verse[]; ranges: (Range | null)[]; setCut: (k: string, r: Range | null) => void; trEdits: Record<string, string>; setTrEdit: (k: string, s: string | null) => void;
@@ -85,6 +85,17 @@ function Pick({ k, value, cur, children, onChange, wide }: { k: string; value: s
       <span className="k">{k}</span><span className="v">{value}</span>{I.chev}
       <select className="native" value={String(cur)} onChange={(e) => onChange(e.target.value)}>{children}</select>
     </label>
+  );
+}
+
+/** Quran Foundation credit line. Each item is isolated and names sit in <bdi>, so Latin names keep their order inside Arabic. */
+export function Credits({ items, className, rtl }: { items: [string, string][]; className: string; rtl: boolean }) {
+  return (
+    <p className={className} dir={rtl ? 'rtl' : 'ltr'}>
+      {items.map(([k, v], i) => (
+        <span key={i}>{i > 0 && ' · '}<span className="cr">{k} <bdi>{v}</bdi></span></span>
+      ))}
+    </p>
   );
 }
 
@@ -288,8 +299,8 @@ export default function Phone({ c }: { c: PhoneCtx }) {
   };
   const doShare = () => {
     if (!ready) return;
-    if (isNative()) void nativeShare(ready, ready.name).catch(() => {});
-    else void navigator.share({ files: [ready] }).catch(() => {});
+    if (isNative()) void nativeShare(ready, ready.name, c.shareText).catch(() => {});
+    else void navigator.share({ files: [ready], text: c.shareText }).catch(() => {});
   };
 
   const ar = c.lang === 'ar';
@@ -511,6 +522,7 @@ export default function Phone({ c }: { c: PhoneCtx }) {
                 <button className="big ghost it" onClick={c.cancelExport}>{t('Cancel')}</button>
               </>)}
               <p className="pdua it" dir="rtl">صدقة عن أمواتنا وأموات المسلمين أجمعين</p>
+              <Credits items={c.credits} className="pcredits it" rtl={ar} />
             </div>
           </>)}
         </div>

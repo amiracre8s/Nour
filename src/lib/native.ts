@@ -36,6 +36,6 @@ export async function nativeSave(b: Blob, name: string): Promise<void> {
 }
 
 /** The phone's share menu (WhatsApp, Instagram, Files…). */
-export async function nativeShare(b: Blob, name: string): Promise<void> {
-  await Share.share({ title: name, files: [await toCache(b, name)] });
+export async function nativeShare(b: Blob, name: string, text?: string): Promise<void> {
+  await Share.share({ title: name, text, files: [await toCache(b, name)] });
 }
