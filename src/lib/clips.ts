@@ -5,29 +5,72 @@ export type Clip = { id: string; el: NonNullable<Bg>; url: string; dur: number; 
 
 const STILL = 6; // seconds a still image stays on screen when it sits in a list with other clips
 
+/** Wait for one media event; resolves false on timeout instead of hanging (iPhone Safari skips some events). */
+function once(el: HTMLMediaElement | HTMLImageElement, ev: string, ms: number, failOnError = false): Promise<boolean> {
+  return new Promise((res, rej) => {
+    const done = (ok: boolean) => { clearTimeout(t); el.removeEventListener(ev, yes); el.removeEventListener('error', bad); res(ok); };
+    const yes = () => done(true);
+    const bad = () => { if (failOnError) { clearTimeout(t); el.removeEventListener(ev, yes); el.removeEventListener('error', bad); rej(new Error('This file cannot be opened.')); } };
+    const t = setTimeout(() => done(false), ms);
+    el.addEventListener(ev, yes);
+    el.addEventListener('error', bad);
+  });
+}
+
+// iPhone Safari only decodes video that sits in the page, so clips live in a hidden holder
+const holder = () => {
+  let h = document.getElementById('nour-clips');
+  if (!h) {
+    h = document.createElement('div');
+    h.id = 'nour-clips';
+    h.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1';
+    document.body.appendChild(h);
+  }
+  return h;
+};
+
 export async function makeClip(f: File): Promise<Clip> {
   const url = URL.createObjectURL(f);
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   if (!f.type.startsWith('video')) {
     const im = new Image();
     im.src = url;
-    await im.decode();
+    try { await im.decode(); } catch { if (!im.complete || !im.naturalWidth) await once(im, 'load', 8000, true); }
+    if (!im.naturalWidth) throw new Error('This picture cannot be opened.');
     return { id, el: im, url, dur: STILL, thumb: url, file: f, sound: null };
   }
   const v = document.createElement('video');
-  v.src = url;
   v.muted = true;
+  v.defaultMuted = true;
   v.playsInline = true;
+  v.setAttribute('playsinline', '');
+  v.setAttribute('muted', '');
   v.preload = 'auto';
-  await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error('This video cannot be opened.')); });
+  v.src = url;
+  holder().appendChild(v);
+  v.load();
+  if (v.readyState < 1 && !(await once(v, 'loadedmetadata', 10000, true))) throw new Error('This video cannot be opened.');
+  // iPhone decodes the first picture only after playing; a muted, inline play is allowed
+  if (v.readyState < 2) {
+    try { await v.play(); } catch { /* some phones refuse; the seek below still tries */ }
+    v.pause();
+    if (v.readyState < 2) await once(v, 'loadeddata', 3000);
+  }
   // a small picture of the clip for the list
-  await new Promise<void>((res) => { v.onseeked = () => res(); v.currentTime = Math.min(0.2, v.duration / 2); });
+  v.currentTime = Math.min(0.2, (v.duration || 1) / 2);
+  await once(v, 'seeked', 3000);
   const c = document.createElement('canvas');
   c.width = 120;
-  c.height = Math.round((120 * v.videoHeight) / Math.max(1, v.videoWidth));
-  c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
+  c.height = Math.round((120 * (v.videoHeight || 16)) / Math.max(1, v.videoWidth || 9));
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#222';
+  g.fillRect(0, 0, c.width, c.height);
+  try { g.drawImage(v, 0, 0, c.width, c.height); } catch { /* keep the plain tile */ }
+  // back to the start, and wait until that picture is ready so the preview can show it at once
   v.currentTime = 0;
-  return { id, el: v, url, dur: v.duration || STILL, thumb: c.toDataURL('image/jpeg', 0.7), file: f };
+  await once(v, 'seeked', 3000);
+  const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : STILL;
+  return { id, el: v, url, dur, thumb: c.toDataURL('image/jpeg', 0.7), file: f };
 }
 
 /** Which clip shows at time t (seconds from the start of the video), and where inside it. One rule for preview, export and sound. */

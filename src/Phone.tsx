@@ -22,7 +22,7 @@ export type PhoneCtx = {
   runDetect: () => void; candidates: Candidate[] | null; confirm: (c: Candidate) => void; runSync: () => void; quickSync: () => void; syncNote: string;
   versesReady: boolean; busy: { text: string; frac?: number } | null; status: string; setStatus: (s: string) => void; tr: (s: string) => string;
   style: Style; set: <K extends keyof Style>(k: K, v: Style[K]) => void;
-  clips: Clip[]; setClips: (f: (c: Clip[]) => Clip[]) => void; addClips: (f: File[]) => void; clipVol: number; setClipVol: (v: number) => void;
+  clips: Clip[]; setClips: (f: (c: Clip[]) => Clip[]) => void; addClips: (f: File[]) => Promise<void> | void; clipVol: number; setClipVol: (v: number) => void;
   orientation: Orientation; setOrientation: (o: Orientation) => void; quality: Quality; setQuality: (q: Quality) => void; ew: number; eh: number;
   progress: number | null; cancelExport: () => void; makeVideo: () => Promise<Blob | null>; videoName: string; credits: [string, string][]; shareText: string; savePngs: () => void; saveBlob: (b: Blob, name: string) => void;
   activeSync: Sync | null; scene: Scene; time: number; playing: boolean; play: () => void; pause: () => void; seek: (t: number) => void;
@@ -106,6 +106,7 @@ export default function Phone({ c }: { c: PhoneCtx }) {
   const [trimTab, setTrimTab] = useState<'words' | 'marks'>('words');
   const [sel, setSel] = useState(0); // chosen marker
   const [tv, setTv] = useState(0); // which ayah is being trimmed
+  const [adding, setAdding] = useState(0); // files picked that are still opening: shown as loading tiles at once
   const [splash, setSplash] = useState(true);
   const [selClip, setSelClip] = useState<string | null>(null);
   const [editEn, setEditEn] = useState(false);
@@ -352,8 +353,9 @@ export default function Phone({ c }: { c: PhoneCtx }) {
                     {selClip === x.id && <button className="rm" onPointerDown={(e) => e.stopPropagation()} onClick={() => { c.setClips((l) => l.filter((y) => y.id !== x.id)); setSelClip(null); }} aria-label={t('Remove')}>{I.x}</button>}
                   </div>
                 ))}
+                {Array.from({ length: adding }, (_, i) => <div key={`adding-${i}`} className="clip adding" aria-label={t('Adding…')}><i /></div>)}
                 <label className="clip add" aria-label={t('Add video')}>{I.plus}
-                  <input type="file" accept="video/*,image/*" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) c.addClips(fs); }} />
+                  <input type="file" accept="video/*,image/*" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (!fs.length) return; setAdding((n) => n + fs.length); void Promise.resolve(c.addClips(fs)).finally(() => setAdding((n) => Math.max(0, n - fs.length))); }} />
                 </label>
               </div>
               <div className="hint it">{c.clips.length > 1 ? t('Clips play one after another. Hold one and drag to change the order.') : t('Add videos or pictures. More than one plays one after another.')}</div>

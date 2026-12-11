@@ -57,6 +57,7 @@ export const AR: Record<string, string> = {
   'English': 'English',
   'العربية': 'العربية',
   // phone layout
+  'Adding…': 'جارٍ الإضافة…',
   'Share (after saving)': 'مشاركة (بعد الحفظ)',
   'Add at play line': 'أضف عند خط التشغيل',
   'Add video': 'أضف فيديو',

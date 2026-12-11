@@ -371,7 +371,17 @@ export default function App() {
       c.el.muted = clipVol === 0;
       c.el.volume = Math.min(1, clipVol);
     }
+    // videos of removed clips leave the hidden holder
+    const keep = new Set(clips.map((c) => c.el));
+    document.querySelectorAll('#nour-clips video').forEach((v) => { if (!keep.has(v as HTMLVideoElement)) (v.remove(), (v as HTMLVideoElement).removeAttribute('src')); });
   }, [clips, clipVol]);
+  // a clip whose picture arrives late (phones) redraws the preview when it does
+  useEffect(() => {
+    const vids = clips.map((c) => c.el).filter((e): e is HTMLVideoElement => e instanceof HTMLVideoElement);
+    const redraw = () => { if (!playing) drawRef.current?.(audioEl.current?.currentTime ?? 0); };
+    vids.forEach((v) => (v.addEventListener('loadeddata', redraw), v.addEventListener('seeked', redraw)));
+    return () => vids.forEach((v) => (v.removeEventListener('loadeddata', redraw), v.removeEventListener('seeked', redraw)));
+  }, [clips, playing]);
 
   const draw = useCallback(
     (t: number) => {
@@ -402,6 +412,8 @@ export default function App() {
     },
     [clips, vStart, style, scene, activeSync, verses, versesReady, playing, mode],
   );
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
 
   useEffect(() => {
     document.fonts.load(`48px "${FONTS[style.font].load}"`).then(() => draw(audioEl.current?.currentTime ?? 0));
@@ -549,7 +561,7 @@ export default function App() {
           surah, pickSurah: (n) => (setSurah(n), setFrom(1), setTrim(null)), from, pickFrom: (n) => (setFrom(n), setTrim(null)), count, setCount, maxCount, versesCount: chapter?.verses_count ?? 1,
           audio, wave, file, onAudio, runDetect: () => void runDetect(), candidates, confirm, runSync: () => void runSync(), quickSync, syncNote,
           versesReady, busy, status, setStatus, tr: (s) => trMsg(s, lang), style, set,
-          clips, setClips, addClips: (f) => void addClips(f), clipVol, setClipVol,
+          clips, setClips, addClips: (f) => addClips(f), clipVol, setClipVol,
           orientation, setOrientation, quality, setQuality, ew, eh,
           progress, cancelExport: () => abort.current?.abort(), makeVideo, videoName, credits: lang === 'ar' ? creditsAr : credits, shareText, savePngs: () => void doPngs(), saveBlob: save,
           activeSync, scene, time, playing, play, pause, seek,

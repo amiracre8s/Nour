@@ -183,3 +183,6 @@
 .ph .tlbox { direction: ltr; }
 .ph .pcredits { text-align: center; font-size: 10.5px; line-height: 1.4; color: var(--mute); opacity: .8; margin: 0; }
 .ph .pcredits .cr { unicode-bidi: isolate; display: inline-block; }
+.ph .clip.adding { display: grid; place-items: center; background: rgba(255,255,255,.08); }
+.ph .clip.adding i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: #fff; animation: ph-spin .8s linear infinite; }
+@keyframes ph-spin { to { transform: rotate(360deg); } }
