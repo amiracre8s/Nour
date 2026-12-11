@@ -1,6 +1,6 @@
 export type Chapter = { id: number; name_arabic: string; name_simple: string; verses_count: number };
 export type Seg = { t: string; c?: string };
-export type Verse = { n: number; text: string; translation?: string; tajweed?: Seg[][] };
+export type Verse = { n: number; text: string; translation?: string; tajweed?: Seg[][]; noNumber?: boolean }; // noNumber: the end of the ayah is hidden, so no ayah mark
 
 const API = 'https://api.quran.com/api/v4';
 const TRANSLATION_ID = 20; // Saheeh International

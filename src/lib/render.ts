@@ -157,7 +157,7 @@ export function drawVerse(ctx: CanvasRenderingContext2D, w: number, h: number, v
       units.splice(i, 1);
     }
   }
-  if (style.showNumber) {
+  if (style.showNumber && !verse.noNumber) {
     const t = `﴿${toArabicDigits(verse.n)}﴾`;
     units.push({ text: t, segs: [{ t }], weight: 0, num: true });
   }

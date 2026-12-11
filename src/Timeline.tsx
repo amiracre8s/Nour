@@ -14,12 +14,17 @@ type Props = {
   plain?: boolean; // no verses yet: wave only, no markers
   lang?: Lang;
   zoom: number;
+  selected?: number; // phone: the marker chosen for editing (index in starts; starts.length = the end mark)
+  onSelect?: (i: number) => void;
+  western?: boolean; // phone: marker numbers in Western digits
+  height?: number;
 };
 
-const H = 104;
+const H0 = 104;
 const MIN_GAP = 0.05;
 
-export default function Timeline({ peaks, duration, starts, end, labels, time, onSeek, onChange, lang = 'en', zoom, plain }: Props) {
+export default function Timeline({ peaks, duration, starts, end, labels, time, onSeek, onChange, lang = 'en', zoom, plain, selected, onSelect, western, height }: Props) {
+  const H = height ?? H0;
   const t = (k: string) => (lang === 'ar' ? AR[k] ?? k : k);
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
@@ -64,7 +69,8 @@ export default function Timeline({ peaks, duration, starts, end, labels, time, o
     all.forEach((t, i) => {
       const last = i === all.length - 1;
       const mx = Math.round(x(t));
-      const col = last ? '#e05a4f' : '#e0b84f';
+      const sel = selected === i;
+      const col = sel ? '#ffffff' : last ? '#e05a4f' : '#e0b84f';
       g.fillStyle = col;
       g.globalAlpha = 0.55;
       g.fillRect(mx, 0, 1, H);
@@ -77,14 +83,14 @@ export default function Timeline({ peaks, duration, starts, end, labels, time, o
       g.font = '600 11px system-ui';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(last ? '■' : toArabicDigits(labels[i]), mx, 13.5);
+      g.fillText(last ? '■' : western ? String(labels[i]) : toArabicDigits(labels[i]), mx, 13.5);
     });
     g.textAlign = 'start';
     g.textBaseline = 'alphabetic';
     g.fillStyle = '#ff8a3d';
     g.fillRect(x(time) - 1, 0, 2, H);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [peaks, starts, end, time, W, duration, labels, tick, plain]);
+  }, [peaks, starts, end, time, W, duration, labels, tick, plain, selected, H]);
 
   useEffect(() => {
     const el = wrap.current!;
@@ -107,6 +113,7 @@ export default function Timeline({ peaks, duration, starts, end, labels, time, o
   const down = (e: React.PointerEvent) => {
     const h = hit(e);
     if (h >= 0) {
+      onSelect?.(h);
       drag.current = h;
       (e.target as Element).setPointerCapture(e.pointerId);
     } else onSeek(tAt(pos(e)));

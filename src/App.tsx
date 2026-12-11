@@ -10,7 +10,15 @@ import { fetchReciters, loadReciterAudio, type Reciter } from './lib/reciters';
 import Design from './Design';
 import { AR, eastern, type Lang, trMsg } from './lib/i18n';
 import { FONTS, activeAt, drawBackground, drawVerse, type Bg, type Scene, type Style } from './lib/render';
-import { dims, exportPngs, exportVideo, type Orientation, type Quality } from './lib/exporter';
+import { dims, exportPngs, exportRange, exportVideo, type Orientation, type Quality } from './lib/exporter';
+import { cutTimes, cutVerse, verseWords, type Range } from './lib/cuts';
+import { clipAt, makeClip, mixClipSound, type Clip } from './lib/clips';
+import Phone from './Phone';
+
+// phone layout: phone-size screens in a browser or a phone app; the Mac / Windows app keeps its own layout (?phone=1 forces it for testing)
+const IS_ELECTRON = /Electron/.test(navigator.userAgent);
+const PHONE_Q = '(max-width: 700px)';
+const FORCED = new URLSearchParams(location.search).get('phone');
 
 const save = (blob: Blob, name: string) => {
   const a = document.createElement('a');
@@ -24,18 +32,6 @@ type Mode = 'reciter' | 'upload';
 type Sync = { starts: number[]; end: number; key: string; words?: ([number, number][] | null)[]; order?: number[] }; // order: which verse each start shows (repeats)
 type Busy = { text: string; frac?: number } | null;
 
-const SIGN = /^[\u06d6-\u06ed\u0615-\u061a]+$/;
-/** The recitation starts inside the first ayah: keep that ayah's text from the recited word onward. */
-function trimFirst(vs: Verse[], t: { startWord: number; firstLen: number } | null): Verse[] {
-  if (!t || !vs.length) return vs;
-  const v = vs[0];
-  const toks = v.text.split(/\s+/).filter(Boolean);
-  const real = toks.map((x, i) => (SIGN.test(x) ? -1 : i)).filter((i) => i >= 0);
-  if (real.length !== t.firstLen || t.startWord >= real.length) return vs; // text does not line up: show the whole ayah
-  const cut = real[t.startWord];
-  const first: Verse = { ...v, text: toks.slice(cut).join(' '), tajweed: v.tajweed?.slice(cut) };
-  return [first, ...vs.slice(1)];
-}
 
 export default function App() {
   const [chapters, setChapters] = useState<Chapter[]>([]);
@@ -47,7 +43,9 @@ export default function App() {
   const [count, setCount] = useState(4);
   const [trim, setTrim] = useState<{ startWord: number; firstLen: number } | null>(null); // recitation begins inside the first ayah
   const [trimOn, setTrimOn] = useState(true);
-  const [verses, setVerses] = useState<Verse[]>([]);
+  const [raw, setRaw] = useState<Verse[]>([]); // the ayahs as they are; what shows is worked out below
+  const [cuts, setCuts] = useState<Record<string, Range>>({}); // words kept per ayah ("surah:ayah")
+  const [trEdits, setTrEdits] = useState<Record<string, string>>({}); // English written for a shortened ayah
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
 
@@ -62,7 +60,16 @@ export default function App() {
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [pendingSync, setPendingSync] = useState(false);
 
-  const [bg, setBg] = useState<Bg>(null);
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [clipVol, setClipVol] = useState(0); // the clips' own sound under the recitation, 0 = off
+  const [phone, setPhone] = useState(() => (FORCED ? FORCED === '1' : !IS_ELECTRON && matchMedia(PHONE_Q).matches));
+  useEffect(() => {
+    if (FORCED || IS_ELECTRON) return;
+    const m = matchMedia(PHONE_Q);
+    const f = () => setPhone(m.matches);
+    m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, []);
   const [lang, setLang] = useState<Lang>(() => {
     try { return localStorage.getItem('ayahsync-lang') === 'ar' ? 'ar' : 'en'; } catch { return 'en'; }
   });
@@ -86,6 +93,23 @@ export default function App() {
   const audioEl = useRef<HTMLAudioElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
 
+  // the ayahs as shown: words cut at either end, and the recognised start inside the first ayah
+  const { verses, ranges } = useMemo(() => {
+    const rs: (Range | null)[] = [];
+    const vs = raw.map((v, i) => {
+      const k = `${surah}:${v.n}`;
+      let r: Range | null = cuts[k] ?? null;
+      if (!r && i === 0 && trim && trimOn) {
+        const n = verseWords(v).length;
+        if (n === trim.firstLen && trim.startWord < n) r = [trim.startWord, n - 1]; // text does not line up: show the whole ayah
+      }
+      rs.push(r);
+      const cv = cutVerse(v, r);
+      return k in trEdits ? { ...cv, translation: trEdits[k] } : cv;
+    });
+    return { verses: vs, ranges: rs };
+  }, [raw, cuts, trEdits, trim, trimOn, surah]);
+
   const key = `${surah}:${from}:${count}`;
   const activeSync = sync && sync.key === key ? sync : null;
   const versesReady = verses.length === count && verses[0]?.n === from;
@@ -107,10 +131,10 @@ export default function App() {
     if (c !== count) return setCount(c);
     let live = true;
     fetchVerses(surah, f, c)
-      .then((v) => live && (setVerses(trimFirst(v, trim && trimOn ? trim : null)), setStatus('')))
+      .then((v) => live && (setRaw(v), setStatus('')))
       .catch((e) => live && setStatus(String(e)));
     return () => void (live = false);
-  }, [surah, from, count, chapter, trim, trimOn]);
+  }, [surah, from, count, chapter]);
 
   const useAudio = (buf: AudioBuffer, url: string) => {
     setAudio(buf);
@@ -175,19 +199,22 @@ export default function App() {
     }
   };
 
-  const onBg = (f: File) => {
-    const url = URL.createObjectURL(f);
-    if (f.type.startsWith('video')) {
-      const v = document.createElement('video');
-      v.src = url;
-      v.muted = true;
-      v.loop = true;
-      v.playsInline = true;
-      v.onloadeddata = () => setBg(v);
-    } else {
-      const im = new Image();
-      im.onload = () => setBg(im);
-      im.src = url;
+  const onBg = async (f: File) => {
+    try {
+      const c = await makeClip(f);
+      setClips((old) => (old.forEach((o) => URL.revokeObjectURL(o.url)), [c]));
+    } catch (e) {
+      setStatus(String((e as Error).message ?? e));
+    }
+  };
+  const addClips = async (fs: File[]) => {
+    for (const f of fs) {
+      try {
+        const c = await makeClip(f);
+        setClips((old) => [...old, c]);
+      } catch (e) {
+        setStatus(String((e as Error).message ?? e));
+      }
     }
   };
 
@@ -274,10 +301,42 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingSync, versesReady, audio]);
 
-  const scene: Scene = useMemo(
-    () => ({ verses: activeSync?.order ? activeSync.order.map((k) => verses[k]).filter(Boolean) : verses, starts: activeSync?.starts ?? [], end: activeSync?.end ?? 0, style, words: activeSync?.words }),
-    [verses, activeSync, style],
-  );
+  // each marker shows one ayah (order); word timings belong to the ayah, cut the same way as its text
+  const segOrder = useMemo(() => (activeSync ? activeSync.order ?? activeSync.starts.map((_, i) => i) : []), [activeSync]);
+  const scene: Scene = useMemo(() => {
+    const ws = activeSync?.words;
+    return {
+      verses: activeSync?.order ? activeSync.order.map((k) => verses[k]).filter(Boolean) : verses,
+      starts: activeSync?.starts ?? [],
+      end: activeSync?.end ?? 0,
+      style,
+      words: ws ? segOrder.map((k) => cutTimes(ws[k], ranges[k], raw[k] ? verseWords(raw[k]).length : 0) ?? null) : undefined,
+    };
+  }, [verses, activeSync, style, segOrder, ranges, raw]);
+  const vStart = activeSync && audio ? exportRange(scene, audio.duration)[0] : 0; // the video starts here on the recitation's clock
+
+  // markers: adding or deleting one never changes which ayah any other marker shows
+  const addMarker = (t: number): number | null => {
+    if (!activeSync || t >= activeSync.end - 0.1 || activeSync.starts.some((s) => Math.abs(s - t) < 0.15)) return null;
+    const starts = [...activeSync.starts], order = [...segOrder];
+    let k = starts.length - 1;
+    while (k >= 0 && starts[k] > t) k--;
+    starts.splice(k + 1, 0, t);
+    order.splice(k + 1, 0, order[Math.max(0, k)]);
+    setSync({ ...activeSync, starts, order });
+    return k + 1;
+  };
+  const deleteMarker = (i: number) => {
+    if (!activeSync || activeSync.starts.length <= 1 || i < 0 || i >= activeSync.starts.length) return;
+    const starts = activeSync.starts.filter((_, j) => j !== i), order = segOrder.filter((_, j) => j !== i);
+    setSync({ ...activeSync, starts, order });
+  };
+  const setMarkerAyah = (i: number, k: number) => {
+    if (!activeSync || i < 0 || i >= activeSync.starts.length) return;
+    const order = [...segOrder];
+    order[i] = Math.max(0, Math.min(verses.length - 1, k));
+    setSync({ ...activeSync, order });
+  };
 
   const [pw, ph] = orientation === 'vertical' ? [540, 960] : [960, 540];
 
@@ -303,12 +362,26 @@ export default function App() {
     setStyle((st) => ({ ...st }));
   };
 
+  useEffect(() => {
+    for (const c of clips) if (c.el instanceof HTMLVideoElement) {
+      c.el.loop = clips.length === 1;
+      c.el.muted = clipVol === 0;
+      c.el.volume = Math.min(1, clipVol);
+    }
+  }, [clips, clipVol]);
+
   const draw = useCallback(
     (t: number) => {
       const c = canvas.current;
       if (!c) return;
       const ctx = c.getContext('2d')!;
-      drawBackground(ctx, c.width, c.height, bg, style.dim);
+      const at = clipAt(clips, t - vStart);
+      const pic = at?.clip.el ?? null;
+      if (pic instanceof HTMLVideoElement && !playing && Math.abs(pic.currentTime - at!.local) > 0.05) {
+        pic.onseeked = () => ((pic.onseeked = null), draw(t));
+        pic.currentTime = at!.local;
+      }
+      drawBackground(ctx, c.width, c.height, pic, style.dim);
       const a = (activeSync ? activeAt(scene, t) : null) ?? (versesReady && !playing && mode === 'reciter' && (!activeSync || t < activeSync.starts[0]) ? { i: 0, alpha: 1 } : null);
       if (a && scene.verses[a.i]) drawVerse(ctx, c.width, c.height, scene.verses[a.i], style, a.alpha, 't' in a ? { p: a.p, t: a.t, times: scene.words?.[a.i] } : undefined);
       const gd = guides.current;
@@ -324,7 +397,7 @@ export default function App() {
         ctx.restore();
       }
     },
-    [bg, style, scene, activeSync, verses, versesReady, playing, mode],
+    [clips, vStart, style, scene, activeSync, verses, versesReady, playing, mode],
   );
 
   useEffect(() => {
@@ -337,6 +410,7 @@ export default function App() {
     const loop = () => {
       const t = audioEl.current?.currentTime ?? 0;
       setTime(t);
+      syncClips(t);
       draw(t);
       if (audioEl.current && activeSync && t > activeSync.end + 0.8) return pause();
       raf = requestAnimationFrame(loop);
@@ -354,12 +428,23 @@ export default function App() {
       setTime(t0);
     }
     if (mode === 'upload' && !activeSync) setStatus('Your text will appear once the surah is recognised. If it does not, press Detect surah & ayah on the Recitation tab.');
-    if (bg instanceof HTMLVideoElement) void bg.play();
+    syncClips(audioEl.current?.currentTime ?? 0);
     void audioEl.current?.play();
     setPlaying(true);
   };
+  // while playing: only the clip on screen plays, kept in step with the recitation
+  function syncClips(t: number) {
+    const at = clipAt(clips, t - vStart);
+    for (const c of clips) {
+      if (!(c.el instanceof HTMLVideoElement)) continue;
+      if (at && c === at.clip) {
+        if (Math.abs(c.el.currentTime - at.local) > 0.3) c.el.currentTime = at.local;
+        if (c.el.paused) void c.el.play().catch(() => {});
+      } else if (!c.el.paused) c.el.pause();
+    }
+  }
   function pause() {
-    if (bg instanceof HTMLVideoElement) bg.pause();
+    for (const c of clips) if (c.el instanceof HTMLVideoElement) c.el.pause();
     audioEl.current?.pause();
     setPlaying(false);
   }
@@ -369,19 +454,28 @@ export default function App() {
     requestAnimationFrame(() => draw(t));
   };
 
-  const doExport = async () => {
-    if (!audio || !activeSync) return;
+  const videoName = `surah-${surah}-${from}-${from + count - 1}-${orientation}-${quality}.mp4`;
+  const makeVideo = async (): Promise<Blob | null> => {
+    if (!audio || !activeSync) return null;
     pause();
     abort.current = new AbortController();
     setProgress(0);
     try {
-      const blob = await exportVideo({ scene, audio, bg, orientation, quality, fps: 30, onProgress: setProgress, signal: abort.current.signal });
-      save(blob, `surah-${surah}-${from}-${from + count - 1}-${orientation}-${quality}.mp4`);
+      const sound = await mixClipSound(audio, clips, clipVol, vStart);
+      const bgAt = (tt: number) => { const a = clipAt(clips, tt); return a ? { el: a.clip.el, local: a.local } : null; };
+      const blob = await exportVideo({ scene, audio: sound, bg: null, bgAt, orientation, quality, fps: 30, onProgress: setProgress, signal: abort.current.signal });
       setStatus('');
+      return blob;
     } catch (e) {
       setStatus((e as Error).name === 'AbortError' ? 'Export cancelled.' : `Export failed: ${e}`);
+      return null;
+    } finally {
+      setProgress(null);
     }
-    setProgress(null);
+  };
+  const doExport = async () => {
+    const blob = await makeVideo();
+    if (blob) save(blob, videoName);
   };
 
   const doPngs = async () => {
@@ -429,6 +523,28 @@ export default function App() {
       </div>
     </>
   );
+
+  if (phone)
+    return (
+      <Phone
+        c={{
+          lang, pickLang, t, chapters, reciters, chapterName, mode, switchMode, reciter, setReciter,
+          surah, pickSurah: (n) => (setSurah(n), setFrom(1), setTrim(null)), from, pickFrom: (n) => (setFrom(n), setTrim(null)), count, setCount, maxCount, versesCount: chapter?.verses_count ?? 1,
+          audio, wave, file, onAudio, runDetect: () => void runDetect(), candidates, confirm, runSync: () => void runSync(), quickSync, syncNote,
+          versesReady, busy, status, setStatus, tr: (s) => trMsg(s, lang), style, set,
+          clips, setClips, addClips: (f) => void addClips(f), clipVol, setClipVol,
+          orientation, setOrientation, quality, setQuality, ew, eh,
+          progress, cancelExport: () => abort.current?.abort(), makeVideo, videoName, savePngs: () => void doPngs(), saveBlob: save,
+          activeSync, scene, time, playing, play, pause, seek,
+          onMarkers: (starts, end) => activeSync && (setSync({ ...activeSync, starts, end, key }), draw(time)),
+          addMarker, deleteMarker, setMarkerAyah, segOrder,
+          surahKey: (n) => `${surah}:${n}`, raw, verses, ranges,
+          setCut: (k, r) => setCuts((o) => { const n = { ...o }; if (r) n[k] = r; else delete n[k]; return n; }),
+          trEdits, setTrEdit: (k, s) => setTrEdits((o) => { const n = { ...o }; if (s === null) delete n[k]; else n[k] = s; return n; }),
+          canvas, pw, ph, onCanvasDown, onCanvasMove, onCanvasUp, audioEl, audioUrl,
+        }}
+      />
+    );
 
   return (
     <div className="app" lang={lang}>

@@ -14,6 +14,8 @@ export type VideoJob = {
   scene: Scene;
   audio: AudioBuffer;
   bg: Bg;
+  /** several clips: which picture shows at a time measured from the start of the video */
+  bgAt?: (t: number) => { el: Bg; local: number } | null;
   orientation: Orientation;
   quality: Quality;
   fps: number;
@@ -84,17 +86,23 @@ export async function exportVideo(job: VideoJob): Promise<Blob> {
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
-  const video = bg instanceof HTMLVideoElement ? bg : null;
+  const video = !job.bgAt && bg instanceof HTMLVideoElement ? bg : null;
   const wasPaused = video?.paused;
   video?.pause();
+  document.querySelectorAll('video').forEach((v) => v.pause());
 
   try {
     for (let f = 0; f < frames; f++) {
       if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
       if (encErr) throw encErr;
       const t = t0 + f / fps;
-      if (video) await seek(video, (t - t0) % video.duration);
-      drawBackground(ctx, w, h, bg, scene.style.dim);
+      let pic: Bg = bg;
+      if (job.bgAt) {
+        const at = job.bgAt(t - t0);
+        pic = at?.el ?? null;
+        if (pic instanceof HTMLVideoElement) await seek(pic, at!.local);
+      } else if (video) await seek(video, (t - t0) % video.duration);
+      drawBackground(ctx, w, h, pic, scene.style.dim);
       const a = activeAt(scene, t);
       if (a) drawVerse(ctx, w, h, scene.verses[a.i], scene.style, a.alpha, { p: a.p, t: a.t, times: scene.words?.[a.i] });
       const frame = new VideoFrame(canvas, { timestamp: Math.round((f * 1e6) / fps), duration: Math.round(1e6 / fps) });
