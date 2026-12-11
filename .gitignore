@@ -5,3 +5,5 @@ dist_release
 .claude
 .DS_Store
 dist_web
+test-results
+playwright-report

@@ -1,4 +1,4 @@
-// Phone app (Android now, iPhone later): saving and sharing go through the phone, not a browser download.
+// Phone app (Android and iPhone): saving and sharing go through the phone, not a browser download.
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
@@ -25,6 +25,11 @@ export async function nativeSave(b: Blob, name: string): Promise<void> {
   const uri = await toCache(b, name);
   if (!b.type.startsWith('video')) {
     await Share.share({ title: name, files: [uri] });
+    return;
+  }
+  // iPhone: add straight to Photos (asks only to add, never to see the library)
+  if (Capacitor.getPlatform() === 'ios') {
+    await Media.saveVideo({ path: uri });
     return;
   }
   let album = (await Media.getAlbums()).albums.find((a) => a.name === 'Nour');
